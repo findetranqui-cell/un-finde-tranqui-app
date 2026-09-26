@@ -1,0 +1,36 @@
+import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
+import { getUsuarioActual } from "@/lib/data";
+import { getProductoOpciones } from "@/lib/opciones";
+import { PageHeader } from "@/components/ui/page-header";
+import { LinkButton } from "@/components/ui/button";
+import { MovimientoForm } from "@/components/inventario/movimiento-form";
+
+export const metadata: Metadata = { title: "Registrar movimiento" };
+
+export default async function NuevoMovimientoPage({ searchParams }: PageProps<"/movimientos/nuevo">) {
+  const sp = await searchParams;
+  const [productos, usuario] = await Promise.all([getProductoOpciones(), getUsuarioActual()]);
+  const productoInicial = Number(sp.producto) || undefined;
+  const tipoInicial = sp.tipo === "salida" ? "salida" : "entrada";
+
+  return (
+    <>
+      <PageHeader
+        title="Registrar movimiento de inventario"
+        subtitle={`Movimientos / Nuevo registro · Usuario actual: ${usuario.nombre}`}
+        action={
+          <LinkButton href="/movimientos" variant="secondary">
+            <ArrowLeft className="size-4" /> Volver al historial
+          </LinkButton>
+        }
+      />
+      <MovimientoForm
+        productos={productos}
+        usuario={usuario.nombre}
+        productoInicial={productoInicial}
+        tipoInicial={tipoInicial}
+      />
+    </>
+  );
+}
