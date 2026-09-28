@@ -61,11 +61,19 @@ export function ProductoForm({
         body: JSON.stringify(values),
       });
       const json = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al guardar el producto`);
+        // por el backend (validación Zod, RLS, etc.) viaja como descripción.
+        toast.error(editando ? "Producto no actualizado" : "Producto no registrado", {
+          description: json.error ?? `Error ${res.status} al guardar el producto`,
+        });
         return;
       }
-      toast.success(json.mensaje ?? "Producto guardado");
+
+      // el texto lo define el cliente, no se confía en json.mensaje.
+      toast.success(
+        editando ? "Producto actualizado exitosamente" : "Producto registrado exitosamente",
+      );
       router.push("/productos");
       router.refresh();
     } catch {
