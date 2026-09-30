@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
 import type { Categoria, ProductoConCategoria } from "@/lib/types";
@@ -10,6 +10,7 @@ import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { StatusPill } from "@/components/ui/status-pill";
+import { toast } from "sonner";
 
 const POR_PAGINA = 8;
 
@@ -17,23 +18,54 @@ type Columna = "id_producto" | "nombre" | "marca" | "categoria" | "stock_actual"
 
 export function ProductosTable({
   productos,
+  totalInicial,
   categorias,
 }: {
   productos: ProductoConCategoria[];
+  totalInicial: number;
   categorias: Categoria[];
 }) {
+  const [productosPagina, setProductosPagina] = useState(productos);
+  const [total, setTotal] = useState(totalInicial);
   const [busqueda, setBusqueda] = useState("");
   const [categoria, setCategoria] = useState("todas");
   const [estado, setEstado] = useState("todos");
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: "id_producto", asc: true });
   const [pagina, setPagina] = useState(1);
+  const [recarga, setRecarga] = useState(0);
+  const [cargando, setCargando] = useState(false);
 
-  const filtrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    return productos
-      .filter((p) => !q || p.nombre.toLowerCase().includes(q) || p.marca.toLowerCase().includes(q))
-      .filter((p) => categoria === "todas" || String(p.id_categoria) === categoria)
-      .filter((p) => estado === "todos" || p.estado === estado)
+  // UT-57: los filtros y la página se resuelven en GET /api/productos.
+  useEffect(() => {
+    const control = new AbortController();
+    const parametros = new URLSearchParams({ pagina: String(pagina), limite: String(POR_PAGINA) });
+    if (busqueda.trim()) parametros.set("busqueda", busqueda.trim());
+    if (categoria !== "todas") parametros.set("id_categoria", categoria);
+    if (estado !== "todos") parametros.set("estado", estado);
+
+    async function cargar() {
+      setCargando(true);
+      try {
+        const respuesta = await fetch(`/api/productos?${parametros}`, { signal: control.signal });
+        const json: { data?: ProductoConCategoria[]; paginacion?: { total?: number }; error?: string } = await respuesta.json();
+        if (!respuesta.ok) throw new Error(json.error ?? "No se pudo consultar productos");
+        setProductosPagina(Array.isArray(json.data) ? json.data : []);
+        setTotal(json.paginacion?.total ?? 0);
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") {
+          toast.error((error as Error).message || "No se pudo consultar productos");
+        }
+      } finally {
+        if (!control.signal.aborted) setCargando(false);
+      }
+    }
+
+    void cargar();
+    return () => control.abort();
+  }, [busqueda, categoria, estado, pagina, recarga]);
+
+  const ordenados = useMemo(() => {
+    return [...productosPagina]
       .sort((a, b) => {
         const va = a[orden.col];
         const vb = b[orden.col];
@@ -42,11 +74,10 @@ export function ProductosTable({
           : String(va).localeCompare(String(vb), "es");
         return orden.asc ? r : -r;
       });
-  }, [productos, busqueda, categoria, estado, orden]);
+  }, [productosPagina, orden]);
 
-  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const paginaActual = Math.min(pagina, totalPaginas);
-  const visibles = filtrados.slice((paginaActual - 1) * POR_PAGINA, paginaActual * POR_PAGINA);
 
   function ordenarPor(col: Columna) {
     setOrden((o) => ({ col, asc: o.col === col ? !o.asc : true }));
@@ -56,7 +87,7 @@ export function ProductosTable({
     // Versión simple. En el Sprint de reportes (UT-43) se reemplaza por SheetJS / jsPDF.
     const filas = [
       ["ID", "Producto", "Marca", "Capacidad", "Categoría", "Stock", "Mínimo", "P. venta", "Estado"],
-      ...filtrados.map((p) => [
+      ...ordenados.map((p) => [
         p.id_producto, p.nombre, p.marca, p.capacidad, p.categoria,
         p.stock_actual, p.stock_minimo, p.precio_venta.toFixed(2), p.estado,
       ]),
@@ -68,6 +99,25 @@ export function ProductosTable({
     a.download = "productos.csv";
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async function cambiarEstado(producto: ProductoConCategoria) {
+    const nuevoEstado = producto.estado === "activo" ? "inactivo" : "activo";
+    try {
+      const respuesta = await fetch(`/api/productos/${producto.id_producto}/estado`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado: nuevoEstado }),
+      });
+      const json: { error?: string } = await respuesta.json().catch(() => ({}));
+      if (!respuesta.ok) throw new Error(json.error ?? "No se pudo actualizar el estado");
+
+      toast.success(`Producto ${nuevoEstado === "activo" ? "activado" : "inactivado"}`);
+      setPagina(1);
+      setRecarga((valor) => valor + 1);
+    } catch (error) {
+      toast.error((error as Error).message || "No se pudo actualizar el estado");
+    }
   }
 
   const encabezado = (col: Columna, label: string, alinearDerecha = false) => {
@@ -124,7 +174,7 @@ export function ProductosTable({
         </Button>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" aria-busy={cargando}>
         <table className="w-full text-sm">
           <thead className="bg-slate-50 text-left text-xs tracking-wide text-muted">
             <tr>
@@ -140,14 +190,14 @@ export function ProductosTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {visibles.length === 0 && (
+            {ordenados.length === 0 && (
               <tr>
                 <td colSpan={9} className="px-4 py-10 text-center text-muted">
                   No se encontraron productos con esos filtros.
                 </td>
               </tr>
             )}
-            {visibles.map((p) => {
+            {ordenados.map((p) => {
               const nivel = nivelStock(p.stock_actual, p.stock_minimo);
               return (
                 <tr key={p.id_producto} className="hover:bg-slate-50">
@@ -177,6 +227,13 @@ export function ProductosTable({
                     >
                       Editar
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => void cambiarEstado(p)}
+                      className="ml-3 text-muted hover:text-navy hover:underline"
+                    >
+                      {p.estado === "activo" ? "Inactivar" : "Activar"}
+                    </button>
                   </td>
                 </tr>
               );
@@ -187,9 +244,11 @@ export function ProductosTable({
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3 text-[13px] text-muted">
         <span>
-          {filtrados.length === 0
+          {cargando
+            ? "Actualizando resultados…"
+            : total === 0
             ? "Sin resultados"
-            : `Mostrando ${(paginaActual - 1) * POR_PAGINA + 1}–${Math.min(paginaActual * POR_PAGINA, filtrados.length)} de ${filtrados.length} productos`}
+            : `Mostrando ${(paginaActual - 1) * POR_PAGINA + 1}–${Math.min(paginaActual * POR_PAGINA, total)} de ${total} productos`}
         </span>
         <div className="flex items-center gap-1">
           <Button variant="secondary" className="h-8 px-3" disabled={paginaActual === 1} onClick={() => setPagina(paginaActual - 1)}>
