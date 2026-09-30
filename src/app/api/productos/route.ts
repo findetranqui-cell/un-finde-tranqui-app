@@ -5,14 +5,47 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getProductos } from "@/lib/data";
+import { getProductosPaginados } from "@/lib/data";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 import { clienteBackend, crearProducto, validarProducto } from "@/lib/productos";
 
-export async function GET() {
+function enteroPositivo(valor: string | null, porDefecto: number) {
+  if (valor === null) return porDefecto;
+  const numero = Number(valor);
+  return Number.isInteger(numero) && numero > 0 ? numero : null;
+}
+
+export async function GET(request: NextRequest) {
+  const parametros = request.nextUrl.searchParams;
+  const pagina = enteroPositivo(parametros.get("pagina"), 1);
+  const limite = enteroPositivo(parametros.get("limite"), 10);
+  const idCategoria = enteroPositivo(parametros.get("id_categoria"), 0);
+  const estado = parametros.get("estado");
+
+  if (pagina === null || limite === null || idCategoria === null) {
+    return NextResponse.json({ error: "pagina, limite e id_categoria deben ser números enteros positivos" }, { status: 400 });
+  }
+  if (estado !== null && estado !== "activo" && estado !== "inactivo") {
+    return NextResponse.json({ error: "El estado debe ser activo o inactivo" }, { status: 400 });
+  }
+
   try {
-    const productos = await getProductos();
-    return NextResponse.json({ data: productos });
+    const resultado = await getProductosPaginados({
+      pagina,
+      limite,
+      busqueda: parametros.get("busqueda") ?? undefined,
+      idCategoria: idCategoria || undefined,
+      estado: estado ?? undefined,
+    });
+    return NextResponse.json({
+      data: resultado.data,
+      paginacion: {
+        pagina,
+        limite,
+        total: resultado.total,
+        total_paginas: Math.ceil(resultado.total / limite),
+      },
+    });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

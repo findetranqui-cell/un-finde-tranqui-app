@@ -49,6 +49,12 @@ export const productoSchema = z.object({
 });
 export type ProductoInput = z.infer<typeof productoSchema>;
 
+/** UT-71: el estado se cambia sin modificar los demás campos del producto. */
+export const estadoProductoSchema = z.object({
+  estado: z.enum(["activo", "inactivo"]),
+});
+export type EstadoProductoInput = z.infer<typeof estadoProductoSchema>;
+
 // ---------- Movimiento de inventario (UT-30) ----------
 export const movimientoSchema = z.object({
   tipo: z.enum(["entrada", "salida"]),

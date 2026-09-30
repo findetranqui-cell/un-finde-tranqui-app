@@ -4,7 +4,12 @@
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { productoSchema, type ProductoInput } from "./validations";
+import {
+  estadoProductoSchema,
+  productoSchema,
+  type EstadoProductoInput,
+  type ProductoInput,
+} from "./validations";
 import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
 import { createAdminClient } from "./supabase/admin";
@@ -36,6 +41,20 @@ export function validarProducto(body: unknown): Resultado<ProductoInput> {
       ok: false,
       status: 400,
       error: parsed.error.issues[0]?.message ?? "Datos inválidos",
+      detalles: parsed.error.issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
+    };
+  }
+  return { ok: true, status: 200, data: parsed.data };
+}
+
+/** Valida la petición específica de cambio de estado de UT-71. */
+export function validarEstadoProducto(body: unknown): Resultado<EstadoProductoInput> {
+  const parsed = estadoProductoSchema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: 400,
+      error: parsed.error.issues[0]?.message ?? "Estado inválido",
       detalles: parsed.error.issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
     };
   }
@@ -104,4 +123,21 @@ export async function actualizarProducto(
   const prov = await guardarProveedores(supabase, id, proveedores);
   if (!prov.ok) return prov;
   return { ok: true, status: 200, data: { id_producto: id } };
+}
+
+/** UT-71: modifica únicamente el estado del producto. */
+export async function actualizarEstadoProducto(
+  supabase: SupabaseClient,
+  id: number,
+  estado: EstadoProductoInput["estado"],
+): Promise<Resultado<{ id_producto: number; estado: EstadoProductoInput["estado"] }>> {
+  const { data, error } = await supabase
+    .from("producto")
+    .update({ estado, updated_at: new Date().toISOString() })
+    .eq("id_producto", id)
+    .select("id_producto, estado");
+
+  if (error) return errorBD(error);
+  if (!data || data.length === 0) return { ok: false, status: 404, error: "El producto no existe" };
+  return { ok: true, status: 200, data: data[0] as { id_producto: number; estado: EstadoProductoInput["estado"] } };
 }
