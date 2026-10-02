@@ -1,0 +1,4 @@
+# Artefactos generados por Supabase CLI — no se versionan.
+.branches
+.temp
+.env
