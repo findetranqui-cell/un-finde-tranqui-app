@@ -10,7 +10,7 @@ export type TipoMovimiento = "entrada" | "salida";
 export type EstadoAlerta = "activa" | "resuelta";
 
 export interface Usuario {
-  id_usuario: number;
+  id_usuario: string;
   nombre: string;
   email: string;
   rol: RolUsuario;
@@ -62,7 +62,7 @@ export interface ProductoProveedor {
 export interface MovimientoInventario {
   id_movimiento: number;
   id_producto: number;
-  id_usuario: number;
+  id_usuario: string;
   tipo: TipoMovimiento;
   cantidad: number;
   fecha: string;
@@ -73,7 +73,7 @@ export interface MovimientoInventario {
 export interface Merma {
   id_merma: number;
   id_producto: number;
-  id_usuario: number;
+  id_usuario: string;
   cantidad: number;
   motivo: string;
   fecha: string;
@@ -84,7 +84,7 @@ export interface Merma {
 export interface AjusteInventario {
   id_ajuste: number;
   id_producto: number;
-  id_usuario: number;
+  id_usuario: string;
   stock_anterior: number;
   stock_fisico: number;
   diferencia: number;

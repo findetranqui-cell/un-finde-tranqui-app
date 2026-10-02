@@ -209,7 +209,7 @@ export async function getMovimientos(limite = 25): Promise<{ total: number; fila
 // ---------------------------------------------------------------------------
 
 export interface UsuarioActual {
-  id_usuario: number | null;
+  id_usuario: string | null;
   nombre: string;
   email: string;
   rol: RolUsuario | string;
