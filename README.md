@@ -4,9 +4,9 @@ Base de la aplicación web para gestionar el inventario de la licorería **Un Fi
 
 ## Tecnologías
 
-- Next.js con App Router
-- React y TypeScript
-- Tailwind CSS
+- Next.js 16 (App Router)
+- React 19 y TypeScript
+- Tailwind CSS v4
 - Supabase / PostgreSQL (+ Supabase Auth)
 - React Hook Form + Zod, Recharts, Sonner, Lucide Icons
 - Vitest (pruebas)
@@ -14,12 +14,12 @@ Base de la aplicación web para gestionar el inventario de la licorería **Un Fi
 ## Inicio local
 
 1. Copia `.env.example` como `.env.local`.
-2. Completa las variables con los datos del proyecto Supabase.
+2. Completa las variables con los datos del proyecto Supabase (ver más abajo).
 3. Ejecuta:
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 La aplicación estará disponible en `http://localhost:3000`.
@@ -27,48 +27,95 @@ Sin `.env.local` la app funciona con **datos de prueba** (no guarda nada).
 
 ## Estructura
 
-```text
-src/app/(sistema)/    Pantallas con barra de navegación (dashboard, productos, movimientos...)
+```
+src/app/(sistema)/    Pantallas con barra de navegación (route group, no aparece en la URL)
 src/app/login/        Acceso al sistema (Supabase Auth)
-src/app/api/          Endpoints del backend (productos)
+src/app/api/          Endpoints del backend (productos, categorías)
 src/app/actions/      Server Actions (movimientos, mermas, ajustes, cerrar sesión)
 src/components/       Componentes reutilizables (ui/, productos/, inventario/...)
 src/lib/supabase/     Clientes de Supabase (navegador, servidor y admin)
 src/lib/              data.ts (lecturas), productos.ts (lógica del endpoint), validations.ts (Zod)
 src/proxy.ts          Refresca la sesión y manda a /login a quien no inició sesión
-supabase/             Scripts SQL (tablas faltantes, funciones RPC, RLS)
+supabase/             Migraciones, seed y configuración de la CLI (ver supabase/README.md)
 tests/                Pruebas con Vitest
 ```
 
-## Trabajo del Sprint 1
+## Base de datos
 
-- **UT-54:** conexión del backend con Supabase y endpoint de productos.
-  → `src/lib/supabase/`, `src/lib/productos.ts`, `src/app/api/productos/route.ts` y `[id]/route.ts`
-- **UT-55:** formulario de registro de productos en el frontend.
-  → `src/components/productos/producto-form.tsx` (envía a `POST /api/productos`)
-- **UT-56:** prueba del endpoint y verificación del registro en la base de datos.
-  → `tests/api-productos.test.ts` (`npm test`) + verificación manual abajo.
+El esquema, las funciones RPC y las políticas RLS viven en **`supabase/migrations/`**.
+Esa carpeta es la única fuente de verdad: no hay scripts SQL sueltos fuera de ahí.
 
-### Endpoint de productos
+| Migración | Qué hace |
+|---|---|
+| `20261002000000_esquema_inicial.sql` | Enums y las 9 tablas + índices. |
+| `20261002000001_triggers_updated_at.sql` | Trigger genérico `updated_at`. |
+| `20261002000002_rpc_inventario.sql` | RPCs transaccionales (`registrar_movimiento`, `registrar_merma`, `registrar_ajuste`). |
+| `20261002000003_rls_politicas.sql` | Políticas RLS y helper `es_administrador()`. |
 
-| Método | Ruta | Qué hace |
-|---|---|---|
-| GET | `/api/productos` | Lista los productos con su categoría |
-| POST | `/api/productos` | Registra un producto (y sus proveedores). 201 si OK, 400 si los datos son inválidos, 401 sin sesión |
-| GET | `/api/productos/:id` | Un producto con sus proveedores |
-| PUT | `/api/productos/:id` | Modifica un producto (el stock no se cambia aquí) |
+Ver **`supabase/README.md`** para el detalle de cada archivo, cómo aplicarlas, cómo crear usuarios y cómo extender los roles.
 
-### Verificación manual (UT-56)
+### Aplicar migraciones
 
-1. `npm run dev` e inicia sesión.
+Local (con Docker):
+
+```
+supabase start
+supabase db reset    # aplica migraciones + seed
+```
+
+Remoto (proyecto hosted):
+
+```
+supabase link --project-ref <tu-project-ref>
+supabase db push     # ojo: NO ejecuta seed.sql
+```
+
+### Admin de desarrollo
+
+El seed local (`supabase/seed.sql`) crea automáticamente un administrador:
+
+| Email | Contraseña |
+|---|---|
+| `admin@unfindetranqui.pe` | `admin123` |
+
+> ⚠️ Solo para desarrollo. En producción, el primer admin se crea manualmente (ver `supabase/README.md`, sección "Usuarios y autenticación").
+
+## Conexión con Supabase
+
+Sin `.env.local` la app usa datos de prueba. Para usar la base real:
+
+1. Copiar `.env.example` como `.env.local` y completar la URL y la Publishable key
+(Supabase > Project Settings > API Keys). **No subir `.env.local` a GitHub.**
+2. Aplicar las migraciones (`supabase db reset` en local o `supabase db push` en remoto).
+3. Iniciar sesión con el admin del seed (local) o crear uno manualmente (producción).
+4. Reiniciar `pnpm dev`. Ahora todas las pantallas piden login.
+
+Si una tabla o columna se llama distinto en la BD, el error aparece en pantalla y
+se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
+`supabase/revisar_esquema.sql`.
+
+## Endpoints
+
+| Método | Ruta | Qué hace | HU |
+|---|---|---|---|
+| GET | `/api/categorias` | Lista categorías (`?estado=activo` filtra) | UT-65 |
+| GET | `/api/productos` | Lista paginada (`pagina`, `limite`, `busqueda`, `id_categoria`, `estado`) | UT-57 |
+| POST | `/api/productos` | Registra producto con proveedores. 201 OK, 400 inválido, 401 sin sesión | UT-54 |
+| GET | `/api/productos/:id` | Detalle con proveedores | UT-58 |
+| PUT | `/api/productos/:id` | Modifica producto (el stock no cambia aquí) | UT-68 |
+| PATCH | `/api/productos/:id/estado` | Cambia solo el estado (activo/inactivo) | UT-71 |
+
+Los **movimientos, mermas y ajustes no tienen endpoint REST**: van por Server Actions
+(`src/app/actions/inventario.ts`), que llaman a las RPC transaccionales de PostgreSQL
+para registrar y actualizar stock en una sola transacción.
+
+### Verificación manual
+
+1. `pnpm dev` e inicia sesión.
 2. Ve a **Productos → Nuevo producto**, completa el formulario y guarda.
 3. En Supabase > Table Editor > `producto`, confirma que aparece la fila nueva.
 4. Prueba datos inválidos (precio 0, stock con decimales, nombre vacío): el formulario
-   y el endpoint deben rechazarlos.
-
-## Variables de entorno
-
-No se suben claves reales al repositorio. La variable `SUPABASE_SERVICE_ROLE_KEY` es exclusiva del backend y nunca debe usarse en componentes del frontend. (Solo se usa en `src/lib/supabase/admin.ts`, y el endpoint verifica la sesión antes de usarla.)
+y el endpoint deben rechazarlos.
 
 ## Pantallas incluidas
 
@@ -76,7 +123,7 @@ No se suben claves reales al repositorio. La variable `SUPABASE_SERVICE_ROLE_KEY
 |---|---|---|
 | `/login` | Acceso al sistema | UT-8 |
 | `/dashboard` | 4 KPIs, gráfico 14 días, tabla de reposición | UT-36, UT-38, UT-39, UT-41 |
-| `/productos` | Listado con búsqueda, filtros, orden, paginación y exportar CSV | UT-15, UT-18 |
+| `/productos` | Listado con búsqueda, filtros, orden, paginación y exportar CSV | UT-15, UT-18, UT-57 |
 | `/productos/nuevo` | Registro de producto (3 bloques + proveedores) | UT-14, UT-19, UT-27, UT-28 |
 | `/productos/[id]/editar` | Edición de producto | UT-16, UT-17 |
 | `/movimientos` | Historial de movimientos | UT-31 (básico) |
@@ -85,31 +132,38 @@ No se suben claves reales al repositorio. La variable `SUPABASE_SERVICE_ROLE_KEY
 | `/ajustes/nuevo` | Ajuste contra stock físico con diferencia | UT-25, UT-35, UT-29 |
 | `/categorias`, `/proveedores`, `/reportes`, `/usuarios` | Pendientes (placeholder) | — |
 
-## Conexión con Supabase
+## Pruebas
 
-Sin `.env.local` la app usa datos de prueba. Para usar la base real:
+```
+pnpm test
+```
 
-1. Copiar `.env.example` como `.env.local` y poner la URL y la Publishable key
-   (Supabase > Project Settings > API Keys). **No subir `.env.local` a GitHub.**
-2. En Supabase > SQL Editor ejecutar, en este orden:
-   - `supabase/crear_tablas_faltantes.sql` (las 7 tablas del diagrama ER que faltan)
-   - `supabase/rpc_inventario.sql` (funciones que registran movimientos/mermas/ajustes
-     y actualizan el stock en una transacción)
-3. Crear un usuario en Supabase > Authentication > Users y registrar el **mismo
-   email** en la tabla `usuario` (así se sabe quién hizo cada operación).
-4. Reiniciar `npm run dev`. Ahora todas las páginas piden login.
+Cubren los endpoints REST (`tests/api-*.test.ts`). Mockean Supabase para no tocar la
+BD real. Verifican validación Zod, autenticación y forma de las respuestas.
 
-Si una tabla o columna se llama distinto en la BD, el error aparece en pantalla y
-se corrige en `src/lib/data.ts`. Para ver el esquema real:
-`supabase/revisar_esquema.sql`.
+## Variables de entorno
 
-Archivos clave: `src/lib/supabase/` (clientes), `src/proxy.ts` (sesión y
-redirección a /login), `src/lib/data.ts` (lecturas), `src/app/api/productos` (escritura de productos),
-`src/app/actions/inventario.ts` (movimientos, mermas y ajustes).
-Antes de publicar: `supabase/rls_basico.sql` (solo usuarios con sesión).
+No se suben claves reales al repositorio. La variable `SUPABASE_SERVICE_ROLE_KEY` es
+exclusiva del backend y nunca debe usarse en componentes del frontend. (Solo se usa
+en `src/lib/supabase/admin.ts`, y el endpoint verifica la sesión antes de usarla.)
+
+## Arquitectura
+
+- **Lecturas:** `src/lib/data.ts` es el único punto de acceso a datos de las páginas.
+Decide entre Supabase y mock según `.env.local`.
+- **Escrituras de producto:** endpoints REST en `src/app/api/productos/`, con validación
+Zod compartida (`src/lib/validations.ts`).
+- **Movimientos, mermas y ajustes:** Server Actions → RPC de PostgreSQL (todo en una
+transacción con `FOR UPDATE`, ver `supabase/migrations/20261002000002_rpc_inventario.sql`).
+- **Autenticación:** `src/proxy.ts` refresca la sesión en cada request y redirige a
+`/login` a quien no haya iniciado sesión.
+- **RLS:** cualquier usuario autenticado con perfil `activo` en `public.usuario` tiene
+acceso. Hoy solo existe el rol `administrador`; ver `supabase/README.md` para
+añadir roles nuevos.
 
 ## Notas
+
 - Los componentes de `components/ui` están hechos a mano siguiendo la guía de estilos.
-  Si el equipo prefiere shadcn/ui, se pueden reemplazar uno por uno sin tocar las pantallas.
-- Las validaciones del lado del cliente (stock insuficiente, etc.) también deben
-  existir en la base de datos/RPC; el cliente solo mejora la experiencia.
+Si el equipo prefiere shadcn/ui, se pueden reemplazar uno por uno sin tocar las pantallas.
+- Las validaciones del cliente también existen en la base de datos/RPC; el cliente
+solo mejora la experiencia.
