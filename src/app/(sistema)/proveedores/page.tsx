@@ -1,17 +1,29 @@
 import type { Metadata } from "next";
-import { Truck } from "lucide-react";
+import { Plus } from "lucide-react";
+import { getProveedoresTodos } from "@/lib/proveedores";
 import { PageHeader } from "@/components/ui/page-header";
-import { EmptyState } from "@/components/ui/empty-state";
+import { LinkButton } from "@/components/ui/button";
+import { ProveedoresTable } from "@/components/proveedores/proveedores-table";
 
 export const metadata: Metadata = { title: "Proveedores" };
 
-export default function Page() {
+// Consultar proveedores
+export default async function ProveedoresPage() {
+  const proveedores = await getProveedoresTodos();
+  const activos = proveedores.filter((p) => p.estado === "activo").length;
+
   return (
     <>
-      <PageHeader title="Proveedores" />
-      <EmptyState icon={<Truck className="size-5" />} title="Módulo en construcción">
-        Pendiente: UT-23, UT-26, UT-27, UT-20 y UT-28 (Should Have).
-      </EmptyState>
+      <PageHeader
+        title="Proveedores"
+        subtitle={`${proveedores.length} proveedores registrados · ${activos} activos`}
+        action={
+          <LinkButton href="/proveedores/nuevo">
+            <Plus className="size-4" /> Nuevo proveedor
+          </LinkButton>
+        }
+      />
+      <ProveedoresTable proveedores={proveedores} />
     </>
   );
 }
