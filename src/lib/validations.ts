@@ -108,3 +108,19 @@ export const MOTIVOS_AJUSTE = [
   "Producto no registrado",
   "Otra causa",
 ] as const;
+
+// ---------- Categoría (UT-9 a UT-13) ----------
+export const categoriaSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(2, requerido("El nombre es obligatorio"))
+    .max(100, requerido("El nombre no puede pasar de 100 caracteres")),
+  descripcion: z.string().trim().max(255, requerido("La descripción no puede pasar de 255 caracteres")),
+  estado: z.enum(["activo", "inactivo"]),
+});
+export type CategoriaInput = z.infer<typeof categoriaSchema>;
+
+export const estadoCategoriaSchema = z.object({
+  estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
+});
