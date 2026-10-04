@@ -56,7 +56,7 @@ export default async function DashboardPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Movimientos de inventario (últimos 14 días)" />
+        <CardHeader title="Movimientos de inventario (unidades por día)" />
         <div className="p-5">
           <MovimientosChart data={resumen.movimientosPorDia} />
         </div>
