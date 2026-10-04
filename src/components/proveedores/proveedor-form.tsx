@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { proveedorSchema, type ProveedorInput } from "@/lib/validations";
+import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notificaciones";
 import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,6 +32,7 @@ export function ProveedorForm({
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ProveedorInput>({
     resolver: zodResolver(proveedorSchema),
@@ -47,10 +49,26 @@ export function ProveedorForm({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al guardar el proveedor`);
+        // 400 con detalles: el servidor rechazó campos concretos → se marcan en rojo
+        if (res.status === 400 && marcarErroresDelServidor(json.detalles, setError)) {
+          toast.warning("Revisa los datos del proveedor", { description: json.error });
+          return;
+        }
+        // 409: nombre repetido → se marca en el campo Nombre
+        if (res.status === 409) {
+          setError("nombre", { type: "server", message: json.error ?? "Ya existe un proveedor con ese nombre" }, { shouldFocus: true });
+          toast.warning("Ya existe un proveedor con ese nombre", { description: "Usa un nombre o razón social distinto." });
+          return;
+        }
+        toast.error(editando ? "Proveedor no actualizado" : "Proveedor no registrado", {
+          description: json.error ?? `Error ${res.status} al guardar el proveedor`,
+        });
         return;
       }
-      toast.success(json.mensaje ?? "Proveedor guardado");
+      toast.success(
+        editando ? "Proveedor actualizado exitosamente" : "Proveedor registrado exitosamente",
+        { description: values.nombre },
+      );
       router.push("/proveedores");
       router.refresh();
     } catch {
@@ -60,7 +78,7 @@ export function ProveedorForm({
 
   return (
     <Card className="p-6">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+      <form onSubmit={handleSubmit(onSubmit, avisarCamposPendientes)} noValidate className="space-y-8">
         <FormSection title="Datos del proveedor">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Nombre o razón social" htmlFor="nombre" required error={errors.nombre?.message}>

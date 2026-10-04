@@ -7,6 +7,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Categoria, Proveedor } from "@/lib/types";
 import { productoSchema, type ProductoInput } from "@/lib/validations";
+import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notificaciones";
 import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -43,6 +44,7 @@ export function ProductoForm({
     register,
     control,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<ProductoInput>({
     resolver: zodResolver(productoSchema),
@@ -62,10 +64,20 @@ export function ProductoForm({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al guardar el producto`);
+        // 400 con detalles: el servidor rechazó campos concretos → se marcan en rojo
+        if (res.status === 400 && marcarErroresDelServidor(json.detalles, setError)) {
+          toast.warning("Revisa los datos del producto", { description: json.error });
+          return;
+        }
+        toast.error(editando ? "Producto no actualizado" : "Producto no registrado", {
+          description: json.error ?? `Error ${res.status} al guardar el producto`,
+        });
         return;
       }
-      toast.success(json.mensaje ?? "Producto guardado");
+      toast.success(
+        editando ? "Producto actualizado exitosamente" : "Producto registrado exitosamente",
+        { description: `${values.nombre} · ${values.marca}` },
+      );
       router.push("/productos");
       router.refresh();
     } catch {
@@ -77,7 +89,7 @@ export function ProductoForm({
 
   return (
     <Card className="p-6">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+      <form onSubmit={handleSubmit(onSubmit, avisarCamposPendientes)} noValidate className="space-y-8">
         <FormSection title="Información básica">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Categoría" htmlFor="id_categoria" required error={errors.id_categoria?.message}>
