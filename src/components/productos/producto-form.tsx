@@ -11,6 +11,7 @@ import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notifica
 import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { CategoriaSelect } from "./categoria-select";
 
 const VACIO: ProductoInput = {
   id_categoria: 0,
@@ -63,17 +64,21 @@ export function ProductoForm({
         body: JSON.stringify(values),
       });
       const json = await res.json().catch(() => ({}));
+
       if (!res.ok) {
         // 400 con detalles: el servidor rechazó campos concretos → se marcan en rojo
         if (res.status === 400 && marcarErroresDelServidor(json.detalles, setError)) {
           toast.warning("Revisa los datos del producto", { description: json.error });
           return;
         }
+        // Cualquier otro error del backend (RLS, BD, etc.) viaja como descripción.
         toast.error(editando ? "Producto no actualizado" : "Producto no registrado", {
           description: json.error ?? `Error ${res.status} al guardar el producto`,
         });
         return;
       }
+
+      // UT-63: el texto lo define el cliente, no se confía en json.mensaje.
       toast.success(
         editando ? "Producto actualizado exitosamente" : "Producto registrado exitosamente",
         { description: `${values.nombre} · ${values.marca}` },
@@ -93,12 +98,13 @@ export function ProductoForm({
         <FormSection title="Información básica">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Categoría" htmlFor="id_categoria" required error={errors.id_categoria?.message}>
-              <Select id="id_categoria" aria-invalid={!!errors.id_categoria} {...register("id_categoria", num)}>
-                <option value={0}>Selecciona una categoría…</option>
-                {categorias.filter((c) => c.estado === "activo").map((c) => (
-                  <option key={c.id_categoria} value={c.id_categoria}>{c.nombre}</option>
-                ))}
-              </Select>
+              {/* El selector consume GET /api/categorias?estado=activo */}
+              <CategoriaSelect
+                id="id_categoria"
+                initialCategorias={categorias}
+                aria-invalid={!!errors.id_categoria}
+                {...register("id_categoria", num)}
+              />
             </Field>
             <Field label="Nombre del producto" htmlFor="nombre" required error={errors.nombre?.message}>
               <Input id="nombre" placeholder="Ej: Cabernet Sauvignon Reserva" aria-invalid={!!errors.nombre} {...register("nombre")} />
