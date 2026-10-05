@@ -16,12 +16,20 @@ en scripts manuales sueltos.
 
 ## Migraciones incluidas
 
+Las migraciones ya aplicadas conservan su nombre y contenido original para que
+Supabase pueda compararlas con su historial remoto. Los cambios de UUID se
+aplican después de esa historia como migraciones nuevas.
+
 | Archivo | Qué hace |
 |---|---|
-| `20261002000000_esquema_inicial.sql` | Enums y las 9 tablas del modelo + índices. |
-| `20261002000001_triggers_updated_at.sql` | Trigger genérico `tocar_updated_at()` + triggers por tabla. |
-| `20261002000002_rpc_inventario.sql` | Helpers y RPCs transaccionales (`registrar_movimiento`, `registrar_merma`, `registrar_ajuste`). |
-| `20261002000003_rls_politicas.sql` | Políticas RLS y helper `es_administrador()`. |
+| `20260924*` | Esquema inicial de categorías, productos y proveedores. |
+| `20261003000000_categoria_nombre_unico.sql` | Evita categorías duplicadas. |
+| `20261005000000_ampliar_esquema_inventario.sql` | Añade el esquema de inventario existente. |
+| `20261005000001_triggers_updated_at.sql` | Mantiene `updated_at` al día. |
+| `20261005000002_rpc_inventario.sql` | RPC de inventario con los IDs enteros originales. |
+| `20261005000003_migrar_usuario_a_uuid.sql` | Enlaza perfiles con `auth.users` por email y migra IDs y referencias a UUID. Se detiene si algún email no tiene coincidencia. |
+| `20261005000004_rpc_inventario_uuid.sql` | Actualiza las RPC para usar UUID. |
+| `20261005000005_rls_politicas_uuid.sql` | Activa RLS y limita el acceso a administradores activos. |
 
 ## Cómo aplicarlos
 
@@ -52,28 +60,15 @@ supabase gen types typescript --linked > src/lib/database.types.ts
 > exclusivo de desarrollo local. En producción, el primer admin se crea
 > manualmente (ver más abajo).
 
-## Transición desde la estructura anterior
+## Migración de usuarios a UUID
 
-Este conjunto **reemplaza** los archivos antiguos:
-
-- ❌ `crear_tablas_faltantes.sql`
-- ❌ `rls_basico.sql`
-- ❌ `rpc_inventario.sql`
-- ❌ Migraciones antiguas (`20260924*`)
-
-**Bórralos del repo.** Su contenido está consolidado en las 4 migraciones
-nuevas, sin duplicación ni pasos manuales.
-
-### Si ya aplicaste las migraciones viejas a una BD con datos
-
-1. Saca un respaldo: `pg_dump` o exporta cada tabla desde Table Editor.
-2. Ejecuta `supabase db reset` (borra y recrea todo desde cero).
-3. Reimporta los datos. Ojo: `usuario.id_usuario` ahora es `uuid`
-(referencia a `auth.users`), habrá que transformar los IDs al importar.
-
-### Si empiezas desde cero
-
-No hay nada que borrar: `supabase db reset` aplica todo limpio.
+La migración `20261005000003_migrar_usuario_a_uuid.sql` conserva los perfiles
+y sus movimientos. Vincula cada perfil con `auth.users` por email y traduce
+las referencias de movimientos, mermas y ajustes. Si algún perfil no tiene
+una cuenta Auth con el mismo email, la migración se detiene sin cambiar la
+base; corrige esa correspondencia antes de volver a ejecutarla. Haz un
+respaldo de la base antes de aplicar cambios de esquema en un proyecto con
+datos reales.
 
 ## Usuarios y autenticación
 
