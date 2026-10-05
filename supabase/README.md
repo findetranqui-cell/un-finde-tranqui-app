@@ -22,6 +22,27 @@ en scripts manuales sueltos.
 | `20261002000001_triggers_updated_at.sql` | Trigger genérico `tocar_updated_at()` + triggers por tabla. |
 | `20261002000002_rpc_inventario.sql` | Helpers y RPCs transaccionales (`registrar_movimiento`, `registrar_merma`, `registrar_ajuste`). |
 | `20261002000003_rls_politicas.sql` | Políticas RLS y helper `es_administrador()`. |
+| `20261003000000_categoria_nombre_unico.sql` | Índice único case-insensitive sobre `categoria.nombre` (UT-75). |
+
+### Detalle de `20261003000000_categoria_nombre_unico.sql`
+
+Añade la garantía de unicidad del nombre de categoría que pide UT-75.
+Se apoya en un índice único sobre `lower(trim(nombre))`, de modo que
+`'Vino'`, `'vino'`, `'VINO'` y `' Vino '` se consideran el mismo valor.
+
+Antes de crear el índice, la migración **desactiva duplicados preexistentes**
+(conserva la fila de menor `id_categoria` y marca las demás como `inactivo`):
+
+- No borra filas para no romper referencias desde `producto.id_categoria`,
+  que no tiene `on delete cascade`.
+
+La migración es idempotente (`create unique index if not exists`), así que
+se puede reaplicar sin efectos secundarios.
+
+> **Nota**: Como alternativa es abortar cuando detecte duplicados y forzar limpieza manual
+> en el SQL Editor antes de volver a ejecutarla. La versión actual opta por
+> la vía automática porque la desactivación no pierde información y respeta
+> las referencias existentes.
 
 ## Cómo aplicarlos
 
@@ -61,8 +82,6 @@ Este conjunto **reemplaza** los archivos antiguos:
 - ❌ `rpc_inventario.sql`
 - ❌ Migraciones antiguas (`20260924*`)
 
-**Bórralos del repo.** Su contenido está consolidado en las 4 migraciones
-nuevas, sin duplicación ni pasos manuales.
 
 ### Si ya aplicaste las migraciones viejas a una BD con datos
 
@@ -154,13 +173,14 @@ oficial de Supabase en lugar de SQL directo. Es más seguro que manipular
 Hoy solo existe el rol **`administrador`**. Las políticas asumen que
 **cualquier usuario autenticado con perfil `activo` en `usuario` es admin**.
 
-Cuando añadas roles nuevos:
+Cuando se añada roles nuevos:
 
 1. Añade el valor al enum en una migración nueva:
 
 ```
 alter type public.rol_usuario add value 'inventariado';
 ```
+
 2. Crea una función helper:
 
 ```
@@ -170,6 +190,7 @@ returns boolean language sql stable security definer set search_path = public as
                  where id_usuario = auth.uid() and rol = 'inventariado' and estado = 'activo');
 $$;
 ```
+
 3. Sustituye la política `solo_administradores` de las tablas que correspondan
 por políticas específicas por rol (ej. `insert` para inventariados en
 `movimiento_inventario`, pero `delete` solo para administradores).
@@ -180,13 +201,11 @@ Este esquema cambia `usuario.id_usuario` de `integer` a `uuid` (referencia
 1:1 con `auth.users`). Hay que actualizar:
 
 - `src/lib/types.ts`
-
 - `Usuario.id_usuario: number` → `string`
 - `MovimientoInventario.id_usuario: number` → `string`
 - `Merma.id_usuario: number` → `string`
 - `AjusteInventario.id_usuario: number` → `string`
 - `src/lib/data.ts`
-
 - `UsuarioActual.id_usuario: number | null` → `string | null`
 
 El resto del código (RPCs, políticas) se adapta solo.
