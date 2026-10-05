@@ -4,12 +4,12 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { categoriaSchema, type CategoriaInput } from "@/lib/validations";
+import { categoriaSchema, type CategoriaFormInput, type CategoriaInput } from "@/lib/validations";
 import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
-const VACIO: CategoriaInput = {
+const VACIO: CategoriaFormInput = {
   nombre: "",
   descripcion: "",
   estado: "activo",
@@ -30,9 +30,9 @@ export function CategoriaForm({
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<CategoriaInput>({
+  } = useForm<CategoriaFormInput, unknown, CategoriaInput>({
     resolver: zodResolver(categoriaSchema),
-    defaultValues: categoria ?? VACIO,
+    defaultValues: categoria ? { ...categoria, descripcion: categoria.descripcion ?? "" } : VACIO,
     mode: "onTouched", // valida en línea al salir de cada campo
   });
 

@@ -27,6 +27,20 @@ const fechaNoFutura = z
     error: "La fecha no puede ser futura",
   });
 
+// ---------- Categoría ----------
+export const categoriaSchema = z.object({
+  nombre: z.string().trim().min(2, requerido("El nombre es obligatorio")).max(80),
+  descripcion: z
+    .string()
+    .trim()
+    .max(500, { error: "La descripción no puede superar los 500 caracteres" })
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? null : v)),
+  estado: z.enum(["activo", "inactivo"]).default("activo"),
+});
+export type CategoriaFormInput = z.input<typeof categoriaSchema>;
+export type CategoriaInput = z.infer<typeof categoriaSchema>;
+
 // ---------- Producto (UT-14, UT-18, UT-19, UT-27, UT-28) ----------
 export const productoProveedorSchema = z.object({
   id_proveedor: z.number({ error: "Selecciona un proveedor" }).int().positive({ error: "Selecciona un proveedor" }),
@@ -115,18 +129,8 @@ export const MOTIVOS_AJUSTE = [
   "Otra causa",
 ] as const;
 
-// ---------- Categoría (UT-9 a UT-13) ----------
-export const categoriaSchema = z.object({
-  nombre: z
-    .string()
-    .trim()
-    .min(2, requerido("El nombre es obligatorio"))
-    .max(100, requerido("El nombre no puede pasar de 100 caracteres")),
-  descripcion: z.string().trim().max(255, requerido("La descripción no puede pasar de 255 caracteres")),
-  estado: z.enum(["activo", "inactivo"]),
-});
-export type CategoriaInput = z.infer<typeof categoriaSchema>;
-
+// El schema y tipo de categoría se definen junto a los schemas de productos,
+// para que formularios, altas y ediciones compartan exactamente las mismas reglas.
 export const estadoCategoriaSchema = z.object({
   estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
 });

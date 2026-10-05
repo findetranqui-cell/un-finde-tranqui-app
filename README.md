@@ -33,8 +33,9 @@ src/app/login/        Acceso al sistema (Supabase Auth)
 src/app/api/          Endpoints del backend (productos, categorías)
 src/app/actions/      Server Actions (movimientos, mermas, ajustes, cerrar sesión)
 src/components/       Componentes reutilizables (ui/, productos/, inventario/...)
-src/lib/supabase/     Clientes de Supabase (navegador, servidor y admin)
-src/lib/              data.ts (lecturas), productos.ts (lógica del endpoint), validations.ts (Zod)
+src/lib/supabase/     Clientes de Supabase (navegador, servidor, admin, backend)
+src/lib/              data.ts (lecturas), productos.ts y categorias.ts (lógica de endpoints),
+                      validations.ts (Zod), resultado.ts (contrato de retorno)
 src/proxy.ts          Refresca la sesión y manda a /login a quien no inició sesión
 supabase/             Migraciones, seed y configuración de la CLI (ver supabase/README.md)
 tests/                Pruebas con Vitest
@@ -51,6 +52,7 @@ Esa carpeta es la única fuente de verdad: no hay scripts SQL sueltos fuera de a
 | `20261002000001_triggers_updated_at.sql` | Trigger genérico `updated_at`. |
 | `20261002000002_rpc_inventario.sql` | RPCs transaccionales (`registrar_movimiento`, `registrar_merma`, `registrar_ajuste`). |
 | `20261002000003_rls_politicas.sql` | Políticas RLS y helper `es_administrador()`. |
+| `20261003000000_categoria_nombre_unico.sql` | Índice único case-insensitive sobre `categoria.nombre` (UT-75). |
 
 Ver **`supabase/README.md`** para el detalle de cada archivo, cómo aplicarlas, cómo crear usuarios y cómo extender los roles.
 
@@ -99,6 +101,7 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 | Método | Ruta | Qué hace | HU |
 |---|---|---|---|
 | GET | `/api/categorias` | Lista categorías (`?estado=activo` filtra) | UT-65 |
+| POST | `/api/categorias` | Registra categoría. 201 OK, 400 inválido, 401 sin sesión, 409 nombre duplicado | UT-74 |
 | GET | `/api/productos` | Lista paginada (`pagina`, `limite`, `busqueda`, `id_categoria`, `estado`) | UT-57 |
 | POST | `/api/productos` | Registra producto con proveedores. 201 OK, 400 inválido, 401 sin sesión | UT-54 |
 | GET | `/api/productos/:id` | Detalle con proveedores | UT-58 |
@@ -108,6 +111,14 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 Los **movimientos, mermas y ajustes no tienen endpoint REST**: van por Server Actions
 (`src/app/actions/inventario.ts`), que llaman a las RPC transaccionales de PostgreSQL
 para registrar y actualizar stock en una sola transacción.
+
+### Convenciones de la API
+
+- **Cuerpos:** JSON. Un body no parseable devuelve 400 con `{ error: "El cuerpo debe ser JSON" }`.
+- **Errores de validación:** 400 con `{ error, detalles: [{ campo, mensaje }] }`. Zod produce la lista.
+- **Sesión requerida:** los POST/PUT/PATCH devuelven 401 con `{ error: "Debes iniciar sesión" }` si no hay sesión.
+- **Éxito:** `{ data, mensaje }` con el código 201 (creación) o 200 (actualización).
+- Los mensajes de error que devuelve el backend son **de dominio** (aptos para mostrar en el toast del formulario). Los detalles técnicos quedan en el log del servidor.
 
 ### Verificación manual
 
@@ -138,8 +149,11 @@ y el endpoint deben rechazarlos.
 pnpm test
 ```
 
-Cubren los endpoints REST (`tests/api-*.test.ts`). Mockean Supabase para no tocar la
-BD real. Verifican validación Zod, autenticación y forma de las respuestas.
+Cubren los endpoints REST (`tests/api-*.test.ts`). Mockean la sesión de Supabase
+y su cliente para no tocar la BD real. Verifican validación Zod, autenticación,
+reglas de negocio (unicidad de nombres, por ejemplo) y forma de las respuestas.
+La lógica de dominio (`validations.ts`, `productos.ts`, `categorias.ts`) se ejecuta
+tal cual, sin mocks.
 
 ## Variables de entorno
 
@@ -151,8 +165,12 @@ en `src/lib/supabase/admin.ts`, y el endpoint verifica la sesión antes de usarl
 
 - **Lecturas:** `src/lib/data.ts` es el único punto de acceso a datos de las páginas.
 Decide entre Supabase y mock según `.env.local`.
-- **Escrituras de producto:** endpoints REST en `src/app/api/productos/`, con validación
-Zod compartida (`src/lib/validations.ts`).
+- **Escrituras de producto y categoría:** endpoints REST en `src/app/api/`, con
+validación Zod compartida (`src/lib/validations.ts`) y lógica de dominio en
+`src/lib/productos.ts` y `src/lib/categorias.ts`.
+- **Contrato de retorno:** `src/lib/resultado.ts` define el tipo `Resultado<T>` que
+usan todos los módulos de dominio. Los helpers compartidos (por ejemplo
+`clienteBackend()`) viven en `src/lib/supabase/backend.ts`.
 - **Movimientos, mermas y ajustes:** Server Actions → RPC de PostgreSQL (todo en una
 transacción con `FOR UPDATE`, ver `supabase/migrations/20261002000002_rpc_inventario.sql`).
 - **Autenticación:** `src/proxy.ts` refresca la sesión en cada request y redirige a

@@ -31,6 +31,10 @@ aplican después de esa historia como migraciones nuevas.
 | `20261005000004_rpc_inventario_uuid.sql` | Actualiza las RPC para usar UUID. |
 | `20261005000005_rls_politicas_uuid.sql` | Activa RLS y limita el acceso a administradores activos. |
 
+La migración `20261003000000_categoria_nombre_unico.sql` garantiza nombres
+únicos ignorando mayúsculas y espacios exteriores. Desactiva duplicados
+existentes conservando sus filas para no romper referencias de productos.
+
 ## Cómo aplicarlos
 
 ### Entorno local (con Docker)
