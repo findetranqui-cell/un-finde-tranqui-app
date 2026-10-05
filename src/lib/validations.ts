@@ -27,6 +27,19 @@ const fechaNoFutura = z
     error: "La fecha no puede ser futura",
   });
 
+// ---------- Categoría ----------
+export const categoriaSchema = z.object({
+  nombre: z.string().trim().min(2, requerido("El nombre es obligatorio")).max(80),
+  descripcion: z
+    .string()
+    .trim()
+    .max(500, { error: "La descripción no puede superar los 500 caracteres" })
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? null : v)),
+  estado: z.enum(["activo", "inactivo"]).default("activo"),
+});
+export type CategoriaInput = z.infer<typeof categoriaSchema>;
+
 // ---------- Producto (UT-14, UT-18, UT-19, UT-27, UT-28) ----------
 export const productoProveedorSchema = z.object({
   id_proveedor: z.number({ error: "Selecciona un proveedor" }).int().positive({ error: "Selecciona un proveedor" }),
