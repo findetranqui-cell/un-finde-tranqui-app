@@ -1,0 +1,95 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { toast } from "sonner";
+import { categoriaSchema, type CategoriaInput } from "@/lib/validations";
+import { Field, FormSection, Input, Select } from "@/components/ui/field";
+import { Button, LinkButton } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+
+const VACIO: CategoriaInput = {
+  nombre: "",
+  descripcion: "",
+  estado: "activo",
+};
+
+/** UT-9 (registrar) y UT-11 (modificar): mismo formulario, distinto modo. */
+export function CategoriaForm({
+  categoria,
+  idCategoria,
+}: {
+  categoria?: CategoriaInput;
+  idCategoria?: number;
+}) {
+  const router = useRouter();
+  const editando = idCategoria !== undefined;
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<CategoriaInput>({
+    resolver: zodResolver(categoriaSchema),
+    defaultValues: categoria ?? VACIO,
+    mode: "onTouched", // valida en línea al salir de cada campo
+  });
+
+  async function onSubmit(values: CategoriaInput) {
+    try {
+      const res = await fetch(editando ? `/api/categorias/${idCategoria}` : "/api/categorias", {
+        method: editando ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error ?? `Error ${res.status} al guardar la categoría`);
+        return;
+      }
+      toast.success(json.mensaje ?? "Categoría guardada");
+      router.push("/categorias");
+      router.refresh();
+    } catch {
+      toast.error("No se pudo conectar con el servidor");
+    }
+  }
+
+  return (
+    <Card className="p-6">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+        <FormSection title="Datos de la categoría">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Field label="Nombre" htmlFor="nombre" required error={errors.nombre?.message}>
+              <Input id="nombre" placeholder="Ej: Vino" aria-invalid={!!errors.nombre} {...register("nombre")} />
+            </Field>
+            <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
+              <Select id="estado" {...register("estado")}>
+                <option value="activo">Activo</option>
+                <option value="inactivo">Inactivo</option>
+              </Select>
+            </Field>
+            <div className="md:col-span-2">
+              <Field
+                label="Descripción"
+                htmlFor="descripcion"
+                error={errors.descripcion?.message}
+                hint="Opcional. Ej: Vinos tintos, blancos y rosados."
+              >
+                <Input id="descripcion" placeholder="Descripción breve" aria-invalid={!!errors.descripcion} {...register("descripcion")} />
+              </Field>
+            </div>
+          </div>
+        </FormSection>
+
+        <div className="flex justify-end gap-3 border-t border-border pt-6">
+          <LinkButton href="/categorias" variant="secondary">Cancelar</LinkButton>
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar categoría"}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
