@@ -1,37 +1,23 @@
 /**
- * UT-54: lógica de backend para productos, usada por los endpoints
- * /api/productos y /api/productos/[id].
+ * El tipo Resultado<T> y el helper clienteBackend() viven ahora en módulos
+ * compartidos (src/lib/resultado.ts y src/lib/supabase/backend.ts) para que
+ * otros recursos (p. ej. categorías) puedan reutilizarlos sin acoplarse.
+ * Se re-exportan aquí por compatibilidad con los endpoints y tests que ya
+ * los importaban desde @/lib/productos.
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Resultado } from "./resultado";
 import {
   estadoProductoSchema,
   productoSchema,
   type EstadoProductoInput,
   type ProductoInput,
 } from "./validations";
-import { supabaseConfigurado } from "./supabase/config";
-import { createClient } from "./supabase/server";
-import { createAdminClient } from "./supabase/admin";
 
-export type Resultado<T = undefined> =
-  | { ok: true; data: T; status: number }
-  | { ok: false; error: string; status: number; detalles?: unknown };
-
-/**
- * Devuelve el cliente de Supabase para el backend, solo si hay sesión.
- * - Con SUPABASE_SERVICE_ROLE_KEY → cliente admin (según el README del equipo).
- * - Sin ella → cliente con la sesión del usuario (respeta RLS).
- */
-export async function clienteBackend(): Promise<Resultado<SupabaseClient>> {
-  if (!supabaseConfigurado) {
-    return { ok: false, status: 503, error: "Supabase no está configurado (.env.local)" };
-  }
-  const sesion = await createClient();
-  const { data } = await sesion.auth.getClaims();
-  if (!data?.claims) return { ok: false, status: 401, error: "Debes iniciar sesión" };
-  return { ok: true, status: 200, data: createAdminClient() ?? sesion };
-}
+// Re-exports para no romper imports existentes.
+export type { Resultado } from "./resultado";
+export { clienteBackend } from "./supabase/backend";
 
 /** Valida el cuerpo de la petición con el mismo schema del formulario. */
 export function validarProducto(body: unknown): Resultado<ProductoInput> {
