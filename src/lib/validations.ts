@@ -130,3 +130,29 @@ export type CategoriaInput = z.infer<typeof categoriaSchema>;
 export const estadoCategoriaSchema = z.object({
   estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
 });
+
+// ---------- Proveedor (UT-20, UT-23, UT-26, UT-27, UT-28) ----------
+export const proveedorSchema = z.object({
+  nombre: z
+    .string()
+    .trim()
+    .min(2, requerido("El nombre es obligatorio"))
+    .max(100, requerido("El nombre no puede pasar de 100 caracteres")),
+  contacto: z.string().trim().max(120, requerido("El contacto no puede pasar de 120 caracteres")),
+  telefono: z
+    .string()
+    .trim()
+    .max(20, requerido("El teléfono no puede pasar de 20 caracteres"))
+    .refine((v) => v === "" || /^[0-9+()\s-]{6,20}$/.test(v), { error: "Ingresa un teléfono válido" }),
+  email: z
+    .string()
+    .trim()
+    .max(150, requerido("El correo no puede pasar de 150 caracteres"))
+    .refine((v) => v === "" || z.email().safeParse(v).success, { error: "Ingresa un correo válido" }),
+  estado: z.enum(["activo", "inactivo"]),
+});
+export type ProveedorInput = z.infer<typeof proveedorSchema>;
+
+export const estadoProveedorSchema = z.object({
+  estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
+});

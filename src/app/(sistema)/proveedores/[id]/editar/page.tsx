@@ -1,0 +1,32 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getProveedor } from "@/lib/proveedores";
+import { PageHeader } from "@/components/ui/page-header";
+import { ProveedorForm } from "@/components/proveedores/proveedor-form";
+
+export const metadata: Metadata = { title: "Editar proveedor" };
+
+// Modificar proveedor
+export default async function EditarProveedorPage({ params }: { params: Promise<{ id: string }> }) {
+  const id = Number((await params).id);
+  if (!Number.isInteger(id) || id <= 0) notFound();
+
+  const proveedor = await getProveedor(id);
+  if (!proveedor) notFound();
+
+  return (
+    <>
+      <PageHeader title="Editar proveedor" subtitle={proveedor.nombre} />
+      <ProveedorForm
+        idProveedor={id}
+        proveedor={{
+          nombre: proveedor.nombre,
+          contacto: proveedor.contacto ?? "",
+          telefono: proveedor.telefono ?? "",
+          email: proveedor.email ?? "",
+          estado: proveedor.estado,
+        }}
+      />
+    </>
+  );
+}

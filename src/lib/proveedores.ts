@@ -1,0 +1,148 @@
+/**
+ * UT-20, UT-23, UT-26, UT-27, UT-28: lógica de backend para proveedores,
+ * usada por /api/proveedores, /api/proveedores/[id] y las páginas del módulo.
+ */
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { proveedorSchema, estadoProveedorSchema, type ProveedorInput } from "./validations";
+import type { Proveedor } from "./types";
+import { supabaseConfigurado } from "./supabase/config";
+import { createClient } from "./supabase/server";
+import * as mock from "./mock-data";
+import type { Resultado } from "./productos";
+
+export { clienteBackend } from "./productos";
+
+const COLUMNAS = "id_proveedor, nombre, contacto, telefono, email, estado";
+type Estado = Proveedor["estado"];
+export type ProveedorConConteo = Proveedor & { productos: number };
+
+/**
+ * Todos los proveedores (activos e inactivos) con cuántos productos surten.
+ * getProveedores() de data.ts se mantiene para el formulario de productos.
+ */
+export async function getProveedoresTodos(): Promise<ProveedorConConteo[]> {
+  if (!supabaseConfigurado) return mock.proveedores.map((p) => ({ ...p, productos: 0 }));
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("proveedor")
+    .select(`${COLUMNAS}, producto_proveedor(count)`)
+    .order("id_proveedor");
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((fila) => {
+    const { producto_proveedor, ...p } = fila as unknown as Proveedor & {
+      producto_proveedor: { count: number }[] | null;
+    };
+    return { ...p, productos: producto_proveedor?.[0]?.count ?? 0 };
+  });
+}
+
+/** Un proveedor por ID (null si no existe). */
+export async function getProveedor(id: number): Promise<Proveedor | null> {
+  if (!supabaseConfigurado) return mock.proveedores.find((p) => p.id_proveedor === id) ?? null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("proveedor").select(COLUMNAS).eq("id_proveedor", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as Proveedor | null;
+}
+
+function errorValidacion(issues: { path: PropertyKey[]; message: string }[]): Resultado<never> {
+  return {
+    ok: false,
+    status: 400,
+    error: issues[0]?.message ?? "Datos inválidos",
+    detalles: issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
+  };
+}
+
+export function validarProveedor(body: unknown): Resultado<ProveedorInput> {
+  const parsed = proveedorSchema.safeParse(body);
+  if (!parsed.success) return errorValidacion(parsed.error.issues);
+  return { ok: true, status: 200, data: parsed.data };
+}
+
+export function validarEstado(body: unknown): Resultado<{ estado: Estado }> {
+  const parsed = estadoProveedorSchema.safeParse(body);
+  if (!parsed.success) return errorValidacion(parsed.error.issues);
+  return { ok: true, status: 200, data: parsed.data };
+}
+
+function errorBD(e: { message: string; code?: string }): Resultado<never> {
+  if (e.code === "23505") return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+  if (e.code === "42501" || e.message.includes("row-level security")) {
+    return { ok: false, status: 403, error: "No tienes permiso para esta operación (RLS)" };
+  }
+  return { ok: false, status: 500, error: e.message };
+}
+
+/** Los campos opcionales vacíos se guardan como NULL. */
+function aFila(input: ProveedorInput) {
+  return {
+    nombre: input.nombre,
+    contacto: input.contacto || null,
+    telefono: input.telefono || null,
+    email: input.email || null,
+    estado: input.estado,
+  };
+}
+
+/** Evita duplicados sin importar mayúsculas. */
+async function nombreDuplicado(
+  supabase: SupabaseClient,
+  nombre: string,
+  excluirId?: number,
+): Promise<Resultado<boolean>> {
+  const patron = nombre.replace(/[%_\\]/g, "\\$&"); // ilike trata % y _ como comodines
+  let q = supabase.from("proveedor").select("id_proveedor").ilike("nombre", patron).limit(1);
+  if (excluirId) q = q.neq("id_proveedor", excluirId);
+  const { data, error } = await q;
+  if (error) return errorBD(error);
+  return { ok: true, status: 200, data: (data?.length ?? 0) > 0 };
+}
+
+export async function crearProveedor(
+  supabase: SupabaseClient,
+  input: ProveedorInput,
+): Promise<Resultado<{ id_proveedor: number }>> {
+  const dup = await nombreDuplicado(supabase, input.nombre);
+  if (!dup.ok) return dup;
+  if (dup.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+
+  const { data, error } = await supabase.from("proveedor").insert(aFila(input)).select("id_proveedor").single();
+  if (error) return errorBD(error);
+  return { ok: true, status: 201, data: { id_proveedor: data.id_proveedor as number } };
+}
+
+export async function actualizarProveedor(
+  supabase: SupabaseClient,
+  id: number,
+  input: ProveedorInput,
+): Promise<Resultado<{ id_proveedor: number }>> {
+  const dup = await nombreDuplicado(supabase, input.nombre, id);
+  if (!dup.ok) return dup;
+  if (dup.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+
+  const { data, error } = await supabase
+    .from("proveedor")
+    .update({ ...aFila(input), updated_at: new Date().toISOString() })
+    .eq("id_proveedor", id)
+    .select("id_proveedor");
+  if (error) return errorBD(error);
+  if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
+  return { ok: true, status: 200, data: { id_proveedor: id } };
+}
+
+export async function cambiarEstadoProveedor(
+  supabase: SupabaseClient,
+  id: number,
+  estado: Estado,
+): Promise<Resultado<{ id_proveedor: number; estado: Estado }>> {
+  const { data, error } = await supabase
+    .from("proveedor")
+    .update({ estado, updated_at: new Date().toISOString() })
+    .eq("id_proveedor", id)
+    .select("id_proveedor");
+  if (error) return errorBD(error);
+  if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
+  return { ok: true, status: 200, data: { id_proveedor: id, estado } };
+}
