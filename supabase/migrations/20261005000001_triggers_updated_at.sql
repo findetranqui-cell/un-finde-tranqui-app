@@ -1,5 +1,5 @@
 -- =============================================================================
--- Trigger genérico para actualizar updated_at en cada UPDATE.
+-- Actualización incremental con trigger genérico para actualizar updated_at en cada UPDATE.
 --
 -- Evita que el código de la app tenga que setear updated_at a mano y garantiza
 -- consistencia incluso en operaciones hechas desde el SQL Editor.

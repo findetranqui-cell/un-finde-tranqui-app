@@ -1,5 +1,5 @@
 -- =============================================================================
--- Funciones RPC de inventario (DT-04)
+-- Funciones RPC incrementales de inventario (DT-04)
 --
 -- Registran el movimiento / merma / ajuste Y actualizan el stock en UNA sola
 -- transacción, usando SELECT ... FOR UPDATE para bloquear la fila del producto
@@ -9,25 +9,28 @@
 --
 -- Diseño de seguridad:
 --   * Todas las funciones son SECURITY INVOKER: respetan RLS del usuario.
---   * usuario_actual_id() devuelve auth.uid() (uuid). No hace lookup por email.
+--   * usuario_actual_id() obtiene el identificador interno por el email de Auth.
 --   * Las RPC están revocadas para anon y otorgadas a authenticated.
 -- =============================================================================
 
 -- ---------- Helpers ----------
 
--- UUID del usuario logueado.
+-- Identificador interno del usuario logueado.
 create or replace function public.usuario_actual_id()
-returns uuid
+returns integer
 language sql
 stable
 security invoker
 set search_path = public
 as $$
-  select auth.uid();
+  select u.id_usuario
+  from public.usuario u
+  where lower(u.email) = lower(auth.jwt() ->> 'email')
+  limit 1;
 $$;
 
 comment on function public.usuario_actual_id() is
-  'UUID del usuario logueado (auth.uid()).';
+  'Identificador interno del usuario logueado, buscado por email de Auth.';
 
 -- ¿El usuario logueado tiene perfil activo en public.usuario?
 create or replace function public.usuario_registrado()
@@ -39,13 +42,13 @@ set search_path = public
 as $$
   select exists (
     select 1 from public.usuario
-    where id_usuario = auth.uid()
+    where lower(email) = lower(auth.jwt() ->> 'email')
       and estado = 'activo'
   );
 $$;
 
 comment on function public.usuario_registrado() is
-  'Devuelve true si auth.uid() tiene un perfil activo en public.usuario.';
+  'Devuelve true si el email de Auth tiene un perfil activo en public.usuario.';
 
 -- Crea o resuelve la alerta de stock según el estado actual del producto.
 -- Si el producto está en o por debajo del mínimo, garantiza que exista una
@@ -100,7 +103,7 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_usuario uuid := public.usuario_actual_id();
+  v_usuario integer := public.usuario_actual_id();
   v_stock   integer;
   v_id      integer;
 begin
@@ -164,7 +167,7 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_usuario uuid := public.usuario_actual_id();
+  v_usuario integer := public.usuario_actual_id();
   v_stock   integer;
   v_id      integer;
 begin
@@ -223,7 +226,7 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_usuario uuid := public.usuario_actual_id();
+  v_usuario integer := public.usuario_actual_id();
   v_stock   integer;
   v_id      integer;
 begin
