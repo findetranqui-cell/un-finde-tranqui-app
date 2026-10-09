@@ -12,6 +12,7 @@ const modulos = [
   { href: "/productos", label: "Productos" },
   { href: "/categorias", label: "Categorías" },
   { href: "/proveedores", label: "Proveedores" },
+  { href: "/ventas", label: "Ventas" },
   { href: "/movimientos", label: "Movimientos" },
   { href: "/mermas", label: "Mermas" },
   { href: "/ajustes", label: "Ajustes" },
