@@ -1,11 +1,6 @@
 /**
  * Capa de acceso a datos: el ÚNICO lugar donde las páginas obtienen datos.
- *
- * - Si .env.local tiene las credenciales de Supabase → consulta la BD real.
- * - Si no → usa los datos de prueba de mock-data.ts.
- *
- * Los nombres de tablas y columnas siguen el diagrama entidad-relación del
- * informe. Si en Supabase se llaman distinto, solo hay que cambiarlos aquí.
+ * Nombres en SINGULAR, alineados con el esquema de migraciones.
  */
 import "server-only";
 import * as mock from "./mock-data";
@@ -17,23 +12,20 @@ import type {
   ProductoConCategoria,
   Proveedor,
   RolUsuario,
+  Venta,
+  VentaConDetalle,
 } from "./types";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Lanza un error legible si Supabase respondió con error.
- * Si la tabla todavía no existe, avisa en la terminal y devuelve vacío
- * para que el resto del sistema siga funcionando.
- */
 function check<T>(
   res: { data: T | null; error: { message: string; code?: string; hint?: string | null } | null },
   que: string,
 ): T {
   if (res.error && (res.error.code === "PGRST205" || res.error.code === "42P01")) {
-    console.warn(`⚠ La tabla "${que}" no existe en Supabase todavía (ver supabase/crear_tablas_faltantes.sql)`);
+    console.warn(`⚠ La tabla "${que}" no existe en Supabase todavía`);
     return [] as T;
   }
   if (res.error) {
@@ -42,24 +34,50 @@ function check<T>(
   return (res.data ?? []) as T;
 }
 
-type FilaProducto = Omit<ProductoConCategoria, "categoria" | "precio_venta"> & {
-  precio_venta: number | string; // numeric llega como string desde PostgREST en algunos casos
+type FilaProductoCruda = {
+  id_producto: number;
+  id_categoria: number;
+  nombre: string;
+  marca: string;
+  capacidad: string;
+  anada: number;
+  descripcion: string | null;
+  isc_pct: number | string;
+  precio_venta: number | string;
+  stock_minimo: number;
+  estado: boolean;
   categoria: { nombre: string } | null;
+  stock_actual: { cantidad: number }[] | null;
 };
 
-function normalizarProducto(p: FilaProducto): ProductoConCategoria {
-  return { ...p, precio_venta: Number(p.precio_venta), categoria: p.categoria?.nombre ?? "—" };
+function normalizarProducto(p: FilaProductoCruda): ProductoConCategoria {
+  return {
+    id_producto: p.id_producto,
+    id_categoria: p.id_categoria,
+    nombre: p.nombre,
+    marca: p.marca,
+    capacidad: p.capacidad,
+    anada: p.anada,
+    descripcion: p.descripcion,
+    isc_pct: Number(p.isc_pct ?? 0),
+    precio_venta: Number(p.precio_venta),
+    stock_minimo: p.stock_minimo,
+    estado: p.estado,
+    categoria: p.categoria?.nombre ?? "—",
+    stock_actual: p.stock_actual?.[0]?.cantidad ?? 0,
+  };
 }
 
 function mockConCategoria(): ProductoConCategoria[] {
   return mock.productos.map((p) => ({
     ...p,
     categoria: mock.categorias.find((c) => c.id_categoria === p.id_categoria)?.nombre ?? "—",
+    stock_actual: mock.stockMock[p.id_producto] ?? 0,
   }));
 }
 
 const COLUMNAS_PRODUCTO =
-  "id_producto, id_categoria, nombre, marca, capacidad, anada, stock_actual, stock_minimo, precio_venta, estado, categoria(nombre)";
+  "id_producto, id_categoria, nombre, marca, capacidad, anada, descripcion, isc_pct, precio_venta, stock_minimo, estado, categoria(nombre), stock_actual(cantidad)";
 
 // ---------------------------------------------------------------------------
 // Productos, categorías, proveedores
@@ -69,10 +87,9 @@ export async function getProductos(): Promise<ProductoConCategoria[]> {
   if (!supabaseConfigurado) return mockConCategoria();
   const supabase = await createClient();
   const res = await supabase.from("producto").select(COLUMNAS_PRODUCTO).order("id_producto");
-  return check(res, "producto").map((p) => normalizarProducto(p as unknown as FilaProducto));
+  return check(res, "producto").map((p) => normalizarProducto(p as unknown as FilaProductoCruda));
 }
 
-/** Parámetros de consulta para UT-57. */
 export interface ConsultaProductos {
   pagina: number;
   limite: number;
@@ -86,10 +103,6 @@ export interface PaginaProductos {
   total: number;
 }
 
-/**
- * UT-57: lista productos de forma paginada y permite filtrar por texto,
- * categoría y estado. La misma consulta funciona con Supabase y con mocks.
- */
 export async function getProductosPaginados({
   pagina,
   limite,
@@ -114,7 +127,6 @@ export async function getProductosPaginados({
   const supabase = await createClient();
   let consulta = supabase.from("producto").select(COLUMNAS_PRODUCTO, { count: "exact" });
   if (termino) {
-    // Escapa caracteres que tienen significado en patrones PostgREST.
     const patron = termino.replace(/[\\%_(),.]/g, "\\$&");
     consulta = consulta.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
   }
@@ -124,13 +136,13 @@ export async function getProductosPaginados({
   const inicio = (pagina - 1) * limite;
   const res = await consulta.order("id_producto").range(inicio, inicio + limite - 1);
   return {
-    data: check(res, "producto").map((p) => normalizarProducto(p as unknown as FilaProducto)),
+    data: check(res, "producto").map((p) => normalizarProducto(p as unknown as FilaProductoCruda)),
     total: res.count ?? 0,
   };
 }
 
 export async function getProductosActivos(): Promise<ProductoConCategoria[]> {
-  return (await getProductos()).filter((p) => p.estado === "activo");
+  return (await getProductos()).filter((p) => p.estado);
 }
 
 export async function getProducto(id: number) {
@@ -141,25 +153,14 @@ export async function getProducto(id: number) {
   const supabase = await createClient();
   const res = await supabase
     .from("producto")
-    .select(`${COLUMNAS_PRODUCTO}, producto_proveedor(id_proveedor, precio_compra, proveedor(nombre))`)
+    .select(COLUMNAS_PRODUCTO)
     .eq("id_producto", id)
     .maybeSingle();
   if (res.error) check(res, "producto");
   if (!res.data) return null;
-  const fila = res.data as unknown as FilaProducto & {
-    producto_proveedor: {
-      id_proveedor: number;
-      precio_compra: number | string;
-      proveedor: { nombre: string } | null;
-    }[];
-  };
   return {
-    ...normalizarProducto(fila),
-    proveedores: fila.producto_proveedor.map((pp) => ({
-      id_proveedor: pp.id_proveedor,
-      precio_compra: Number(pp.precio_compra),
-      nombre: pp.proveedor?.nombre ?? "—",
-    })),
+    ...normalizarProducto(res.data as unknown as FilaProductoCruda),
+    proveedores: [] as { id_proveedor: number; precio_compra: number; nombre?: string }[],
   };
 }
 
@@ -174,12 +175,12 @@ export async function getCategorias(): Promise<Categoria[]> {
 }
 
 export async function getProveedores(): Promise<Proveedor[]> {
-  if (!supabaseConfigurado) return mock.proveedores.filter((p) => p.estado === "activo");
+  if (!supabaseConfigurado) return mock.proveedores.filter((p) => p.estado);
   const supabase = await createClient();
   const res = await supabase
     .from("proveedor")
-    .select("id_proveedor, nombre, contacto, telefono, email, estado")
-    .eq("estado", "activo")
+    .select("id_proveedor, nombre, ruc, telefono, email, direccion, estado")
+    .eq("estado", true)
     .order("nombre");
   return check(res, "proveedor") as Proveedor[];
 }
@@ -205,22 +206,145 @@ export async function getMovimientos(limite = 25): Promise<{ total: number; fila
 }
 
 // ---------------------------------------------------------------------------
+// Ventas
+// ---------------------------------------------------------------------------
+
+export interface ConsultaVentas {
+  pagina: number;
+  limite: number;
+  desde?: string;
+  hasta?: string;
+  estado?: "activo" | "anulado";
+  /** Búsqueda por serie-correlativo (ej. "B001", "42", "B001-00000042"). */
+  qSerie?: string;
+  /** Búsqueda por documento o nombre del cliente. */
+  qCliente?: string;
+}
+
+export interface PaginaVentas {
+  data: Venta[];
+  total: number;
+}
+
+const COLUMNAS_VENTA =
+  "id_venta, id_usuario, fecha, serie, correlativo, serie_correlativo, " +
+  "tipo_doc_cliente, cliente_documento, cliente_nombre, forma_pago, " +
+  "subtotal, igv, isc, total, observacion, estado, motivo_anulacion, fecha_anulacion, " +
+  "id_usuario_anulacion, ip_registro, estacion";
+
+function normalizarVenta(fila: Record<string, unknown>): Venta {
+  return {
+    ...fila,
+    subtotal: Number(fila.subtotal),
+    igv: Number(fila.igv),
+    isc: Number(fila.isc),
+    total: Number(fila.total),
+  } as unknown as Venta;
+}
+
+export async function getVentas({
+  pagina,
+  limite,
+  desde,
+  hasta,
+  estado,
+  qSerie,
+  qCliente,
+}: ConsultaVentas): Promise<PaginaVentas> {
+  if (!supabaseConfigurado) {
+    const filtradas = mock.ventas
+      .filter((v) => !desde || v.fecha >= desde)
+      .filter((v) => !hasta || v.fecha <= hasta + "T23:59:59")
+      .filter((v) => !estado || v.estado === estado)
+      .filter((v) => {
+        if (qSerie) {
+          const txt = `${v.serie ?? ""}-${v.correlativo ?? ""}`.toLowerCase();
+          if (!txt.includes(qSerie.toLowerCase())) return false;
+        }
+        if (qCliente) {
+          const txt = `${v.cliente_documento ?? ""} ${v.cliente_nombre ?? ""}`.toLowerCase();
+          if (!txt.includes(qCliente.toLowerCase())) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.fecha.localeCompare(a.fecha));
+    const inicio = (pagina - 1) * limite;
+    return { data: filtradas.slice(inicio, inicio + limite), total: filtradas.length };
+  }
+
+  const supabase = await createClient();
+  let q = supabase.from("venta").select(COLUMNAS_VENTA, { count: "exact" });
+
+  if (desde) q = q.gte("fecha", desde);
+  if (hasta) q = q.lte("fecha", hasta + "T23:59:59");
+  if (estado) q = q.eq("estado", estado);
+
+  if (qSerie) {
+    const patron = qSerie.replace(/[\\%_(),.]/g, "\\$&");
+    q = q.ilike("serie_correlativo", `%${patron}%`);
+  }
+  if (qCliente) {
+    const patron = qCliente.replace(/[\\%_(),.]/g, "\\$&");
+    q = q.or(`cliente_documento.ilike.%${patron}%,cliente_nombre.ilike.%${patron}%`);
+  }
+
+  const inicio = (pagina - 1) * limite;
+  const res = await q.order("fecha", { ascending: false }).range(inicio, inicio + limite - 1);
+  const filas = check(res, "venta").map((v) => normalizarVenta(v as unknown as Record<string, unknown>));
+  return { data: filas, total: res.count ?? 0 };
+}
+
+export async function getVenta(id: number): Promise<VentaConDetalle | null> {
+  if (!supabaseConfigurado) {
+    const v = mock.ventas.find((x) => x.id_venta === id);
+    if (!v) return null;
+    const items = mock.ventaDetalle.filter((d) => d.id_venta === id && d.estado === "activo");
+    return { ...v, items };
+  }
+
+  const supabase = await createClient();
+  const { data: cabecera, error: errCab } = await supabase
+    .from("venta")
+    .select("*")
+    .eq("id_venta", id)
+    .maybeSingle();
+  if (errCab) throw new Error(errCab.message);
+  if (!cabecera) return null;
+
+  const { data: detalles, error: errDet } = await supabase
+    .from("detalle_venta")
+    .select("id_detalle_venta, id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal, estado, producto(nombre, marca, capacidad)")
+    .eq("id_venta", id)
+    .eq("estado", "activo")
+    .order("id_detalle_venta");
+  if (errDet) throw new Error(errDet.message);
+
+  const items = (detalles ?? []).map((d) => {
+    const prod = (d as unknown as { producto: { nombre: string } | null }).producto;
+    const resto = { ...d } as Record<string, unknown>;
+    delete resto.producto;
+    return { ...resto, nombre_producto: prod?.nombre ?? "—" } as never;
+  });
+
+  return { ...(cabecera as never), items } as VentaConDetalle;
+}
+
+// ---------------------------------------------------------------------------
 // Usuario actual
 // ---------------------------------------------------------------------------
 
 export interface UsuarioActual {
-  id_usuario: string | null;
+  id_usuario: number | null;
   nombre: string;
   email: string;
   rol: RolUsuario | string;
 }
 
-/**
- * Usuario logueado en Supabase Auth, enlazado con la tabla `usuario` por email.
- * (Si la tabla `usuario` todavía no tiene a esa persona, se muestra el email.)
- */
 export async function getUsuarioActual(): Promise<UsuarioActual> {
-  if (!supabaseConfigurado) return mock.usuarios[0];
+  if (!supabaseConfigurado) {
+    const u = mock.usuarios[0];
+    return { id_usuario: u.id_usuario, nombre: u.nombre, email: u.email, rol: u.rol };
+  }
   const supabase = await createClient();
   const { data } = await supabase.auth.getClaims();
   const email = (data?.claims?.email as string | undefined) ?? "";
@@ -294,7 +418,6 @@ export async function getResumenDashboard(): Promise<ResumenDashboard> {
     check(c30, "movimiento_inventario");
     movimientos30Dias = c30.count ?? 0;
     movs14 = check(m14, "movimiento_inventario") as { tipo: string; fecha: string }[];
-    // Si la tabla alerta_stock aún no existe o da error, usamos los productos bajo mínimo
     alertasActivas = alertas.error ? bajoMinimo.length : alertas.count ?? 0;
   }
 

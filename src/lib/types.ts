@@ -1,36 +1,39 @@
 /**
- * Tipos del dominio, basados en el diagrama entidad-relación del informe AV1.
- * Cuando se conecte Supabase, estos tipos se pueden reemplazar por los
- * generados con: npx supabase gen types typescript --project-id <id>
+ * Tipos del dominio. Alineados con el esquema PostgreSQL
+ * (supabase/migrations/20261007000000_esquema_inventario.sql).
  */
 
 export type EstadoGeneral = "activo" | "inactivo";
-export type RolUsuario = "administrador" | "inventariado" | "dueno";
+export type EstadoDocumento = "activo" | "anulado";
+export type RolUsuario = "administrador" | "almacen" | "caja" | "auditor";
 export type TipoMovimiento = "entrada" | "salida";
+export type TipoDocCliente = "DNI" | "RUC";
+export type FormaPago = "efectivo" | "tarjeta" | "yape_plin" | "transferencia";
 export type EstadoAlerta = "activa" | "resuelta";
 
 export interface Usuario {
-  id_usuario: string;
+  id_usuario: number;
   nombre: string;
   email: string;
   rol: RolUsuario;
-  estado: EstadoGeneral;
+  estado: boolean;
 }
 
 export interface Categoria {
   id_categoria: number;
   nombre: string;
   descripcion: string | null;
-  estado: EstadoGeneral;
+  estado: boolean;
 }
 
 export interface Proveedor {
   id_proveedor: number;
   nombre: string;
-  contacto: string | null;
+  ruc: string | null;
   telefono: string | null;
   email: string | null;
-  estado: EstadoGeneral;
+  direccion: string | null;
+  estado: boolean;
 }
 
 export interface Producto {
@@ -40,66 +43,77 @@ export interface Producto {
   marca: string;
   capacidad: string;
   anada: number;
-  stock_actual: number;
-  stock_minimo: number;
+  descripcion: string | null;
+  isc_pct: number;
   precio_venta: number;
-  estado: EstadoGeneral;
+  stock_minimo: number;
+  estado: boolean;
 }
 
-/** Producto con el nombre de su categoría (lo que devolvería un JOIN). */
 export interface ProductoConCategoria extends Producto {
   categoria: string;
-}
-
-export interface ProductoProveedor {
-  id_producto_proveedor: number;
-  id_producto: number;
-  id_proveedor: number;
-  precio_compra: number;
-  fecha_actualizacion: string;
+  stock_actual: number;
 }
 
 export interface MovimientoInventario {
   id_movimiento: number;
   id_producto: number;
-  id_usuario: string;
   tipo: TipoMovimiento;
   cantidad: number;
-  fecha: string;
+  id_entrada: number | null;
+  id_venta: number | null;
+  id_movimiento_origen: number | null;
+  motivo_especial: string | null;
   motivo: string;
   observaciones: string | null;
+  stock_antes: number | null;
+  stock_despues: number | null;
+  id_usuario: number;
+  ip: string | null;
+  estacion: string | null;
+  fecha: string;
 }
 
-export interface Merma {
-  id_merma: number;
+export interface Venta {
+  id_venta: number;
+  id_usuario: number;
+  fecha: string;
+  serie: string | null;
+  correlativo: string | null;
+  /** Generado en Postgres: `serie || '-' || correlativo`. Solo lectura. */
+  serie_correlativo?: string | null;
+  tipo_doc_cliente: TipoDocCliente | null;
+  cliente_documento: string | null;
+  /** Apellidos y nombres (boleta) o razón social (RUC). */
+  cliente_nombre: string | null;
+  forma_pago: FormaPago;
+  subtotal: number;
+  igv: number;
+  isc: number;
+  total: number;
+  observacion: string | null;
+  estado: EstadoDocumento;
+  motivo_anulacion: string | null;
+  fecha_anulacion: string | null;
+  id_usuario_anulacion: number | null;
+  ip_registro: string | null;
+  estacion: string | null;
+}
+
+export interface DetalleVenta {
+  id_detalle_venta: number;
+  id_venta: number;
   id_producto: number;
-  id_usuario: string;
+  nombre_producto?: string;
   cantidad: number;
-  motivo: string;
-  fecha: string;
-  costo_unitario: number;
-  observaciones: string | null;
+  precio_unitario: number;
+  descuento_pct: number;
+  subtotal: number;
+  estado: EstadoDocumento;
 }
 
-export interface AjusteInventario {
-  id_ajuste: number;
-  id_producto: number;
-  id_usuario: string;
-  stock_anterior: number;
-  stock_fisico: number;
-  diferencia: number;
-  motivo: string;
-  fecha: string;
-  observaciones: string | null;
+export interface VentaConDetalle extends Venta {
+  items: DetalleVenta[];
 }
 
-export interface AlertaStock {
-  id_alerta: number;
-  id_producto: number;
-  estado: EstadoAlerta;
-  fecha_generacion: string;
-  fecha_resolucion: string | null;
-}
-
-/** Nivel de stock calculado a partir de stock_actual vs stock_minimo. */
 export type NivelStock = "ok" | "bajo" | "critico";
