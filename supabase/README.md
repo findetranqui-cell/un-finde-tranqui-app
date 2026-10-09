@@ -1,191 +1,66 @@
 # `supabase/` — Base de datos de Un Finde Tranqui
 
 Carpeta de trabajo con la CLI de Supabase. **Las migraciones son la única
-fuente de verdad del esquema**: todo lo que necesita la base está aquí, no
-en scripts manuales sueltos.
+fuente de verdad del esquema.**
+
+> **Nota sobre nomenclatura**: todas las tablas usan **singular**
+> (`producto`, `categoria`, `proveedor`, `venta`, `movimiento_inventario`,
+> `usuario`, `entrada`, `serie`, `stock_actual`, `auditoria`, `alerta_stock`,
+> `detalle_entrada`, `detalle_venta`) para alinearse con lo que consulta el
+> código TypeScript de `src/lib/data.ts`.
 
 ## Contenido
 
 | Archivo | Qué es |
 |---|---|
-| `config.toml` | Configuración de Supabase CLI (puertos, auth, storage...). |
-| `migrations/` | Migraciones versionadas. Se aplican **en orden** una sola vez. |
-| `seed.sql` | Datos iniciales de desarrollo: categorías base + admin local. |
-| `revisar_esquema.sql` | Utilidad manual para inspeccionar el estado real de la BD. |
-| `.gitignore` | Ignora artefactos generados por la CLI (`.branches/`, `.temp/`). |
+| `config.toml` | Configuración de Supabase CLI. |
+| `migrations/` | Migraciones versionadas. |
+| `seed.sql` | Datos iniciales: 4 usuarios demo + catálogo + 2 ventas. |
+| `revisar_esquema.sql` | Utilidad manual de inspección. |
 
-## Migraciones incluidas
-
-Las migraciones ya aplicadas conservan su nombre y contenido original para que
-Supabase pueda compararlas con su historial remoto. Los cambios de UUID se
-aplican después de esa historia como migraciones nuevas.
+## Migraciones
 
 | Archivo | Qué hace |
 |---|---|
-| `20260924*` | Esquema inicial de categorías, productos y proveedores. |
-| `20261003000000_categoria_nombre_unico.sql` | Evita categorías duplicadas. |
-| `20261005000000_ampliar_esquema_inventario.sql` | Añade el esquema de inventario existente. |
-| `20261005000001_triggers_updated_at.sql` | Mantiene `updated_at` al día. |
-| `20261005000002_rpc_inventario.sql` | RPC de inventario con los IDs enteros originales. |
-| `20261005000003_migrar_usuario_a_uuid.sql` | Enlaza perfiles con `auth.users` por email y migra IDs y referencias a UUID. Se detiene si algún email no tiene coincidencia. |
-| `20261005000004_rpc_inventario_uuid.sql` | Actualiza las RPC para usar UUID. |
-| `20261005000005_rls_politicas_uuid.sql` | Activa RLS y limita el acceso a administradores activos. |
+| `20261007000000_esquema_inventario.sql` | Esquema completo: usuario, categoria, proveedor, producto, entrada, venta, movimiento_inventario, stock_actual, serie, auditoria + triggers + vista. |
+| `20261008000000_rpc_ventas.sql` | RPCs transaccionales: `registrar_venta`, `editar_venta`, `anular_venta`, `siguiente_correlativo`, `usuario_actual_id`. |
 
-La migración `20261003000000_categoria_nombre_unico.sql` garantiza nombres
-únicos ignorando mayúsculas y espacios exteriores. Desactiva duplicados
-existentes conservando sus filas para no romper referencias de productos.
+## Cómo aplicarlas
 
-## Cómo aplicarlos
-
-### Entorno local (con Docker)
+Local (con Docker):
 
 ```bash
-# Levanta Postgres + Studio + Auth en local
 supabase start
-
-# Aplica migraciones y seed sobre una BD limpia
-supabase db reset
+supabase db reset      # aplica migraciones + seed
 ```
 
-### Entorno remoto (Supabase hosted)
+Remoto (hosted):
 
-```
-# Vincula el proyecto (una sola vez)
+```bash
 supabase link --project-ref <tu-project-ref>
-
-# Empuja todas las migraciones pendientes
-supabase db push
-
-# (Opcional) Genera los tipos TypeScript a partir del esquema real
-supabase gen types typescript --linked > src/lib/database.types.ts
+supabase db push       # NO ejecuta seed.sql
 ```
 
-> **Importante**: `supabase db push` **no ejecuta `seed.sql`**. El seed es
-> exclusivo de desarrollo local. En producción, el primer admin se crea
-> manualmente (ver más abajo).
+## Usuarios demo (seed local)
 
-## Migración de usuarios a UUID
+| Email | Contraseña | Rol |
+|---|---|---|
+| `ana@unfindetranqui.pe` | `admin123` | administrador |
+| `luis@unfindetranqui.pe` | `user123` | almacen |
+| `maria@unfindetranqui.pe` | `user123` | caja |
+| `carlos@unfindetranqui.pe` | `user123` | auditor |
 
-La migración `20261005000003_migrar_usuario_a_uuid.sql` conserva los perfiles
-y sus movimientos. Vincula cada perfil con `auth.users` por email y traduce
-las referencias de movimientos, mermas y ajustes. Si algún perfil no tiene
-una cuenta Auth con el mismo email, la migración se detiene sin cambiar la
-base; corrige esa correspondencia antes de volver a ejecutarla. Haz un
-respaldo de la base antes de aplicar cambios de esquema en un proyecto con
-datos reales.
+En producción, crear el primer admin desde **Studio → Authentication → Users**
+y luego insertar su fila en `public.usuario` (el seed NO se ejecuta en hosted).
 
-## Usuarios y autenticación
+## Reglas de la RPC de venta
 
-### Admin de desarrollo (automático con `db reset`)
-
-El archivo `seed.sql` crea un administrador listo para usar en local:
-
-| Campo | Valor |
-|---|---|
-| Email | `admin@unfindetranqui.pe` |
-| Contraseña | `admin123` |
-| Rol | `administrador` |
-| Estado | `activo` |
-
-Puedes iniciar sesión en `http://localhost:3000/login` con esas credenciales
-justo después de `supabase db reset`, sin ningún paso manual.
-
-Para cambiar el email, la contraseña o el nombre, edita las variables
-`v_email`, `v_password` y `v_nombre` al inicio del bloque `do $$` en
-`seed.sql` y vuelve a ejecutar `supabase db reset`.
-
-> ⚠️ Estas credenciales son **públicas y solo para desarrollo**. Nunca las
-> uses en un proyecto hosted ni las dejes en un entorno accesible desde
-> Internet.
-
-### Por qué el seed inserta en tres tablas
-
-Supabase Auth (GoTrue) no se conforma con una sola tabla:
-
-1. **`auth.users`** — la cuenta y la contraseña hasheada con bcrypt
-(`crypt(pass, gen_salt('bf'))`). La extensión `pgcrypto` ya viene
-habilitada en el esquema `extensions` del stack local.
-2. **`auth.identities`** — la identidad del proveedor `email`. Sin esta fila,
-el login devuelve `Invalid login credentials` aunque la contraseña sea
-correcta.
-3. **`public.usuario`** — el perfil del dominio. Aquí viven `rol`, `estado` y
-`nombre`, y es lo que leen las políticas RLS a través de
-`es_administrador()`.
-
-### Admin en producción (manual, una sola vez)
-
-En el proyecto hosted, `seed.sql` **no se ejecuta**. El primer admin se crea
-manualmente:
-
-1. Abre **Studio** del proyecto hosted → **Authentication → Users**.
-2. **Add user → Create new user**. Rellena email y contraseña y marca
-*Auto Confirm User*.
-3. Copia el **UUID** del usuario recién creado.
-4. En **SQL Editor**, inserta su perfil en `public.usuario`:
-
-```
-insert into public.usuario (id_usuario, nombre, email, rol, estado)
-values (
-  '<uuid-de-auth.users>',
-  'Nombre del administrador',
-  'correo@dominio',
-  'administrador',
-  'activo'
-);
-```
-
-A partir de ahí ese usuario ya puede entrar a la app y gestionar todo.
-
-### Añadir más usuarios (cualquier entorno)
-
-Por ahora todos los usuarios se crean igual: primero la cuenta en **Auth →
-Users**, luego la fila correspondiente en `public.usuario`. Mientras exista
-un solo rol (`administrador`), todos los usuarios activos tienen permisos
-completos. Cuando añadas roles nuevos, solo cambia el valor de `rol` al
-insertar el perfil.
-
-Ese patrón es el mismo que usa el seed internamente, pero desde la API
-oficial de Supabase en lugar de SQL directo. Es más seguro que manipular
-`auth.users` a mano porque GoTrue gestiona hashing, metadatos y eventos.
-
-## Roles y RLS
-
-Hoy solo existe el rol **`administrador`**. Las políticas asumen que
-**cualquier usuario autenticado con perfil `activo` en `usuario` es admin**.
-
-Cuando añadas roles nuevos:
-
-1. Añade el valor al enum en una migración nueva:
-
-```
-alter type public.rol_usuario add value 'inventariado';
-```
-2. Crea una función helper:
-
-```
-create or replace function public.es_inventariado()
-returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.usuario
-                 where id_usuario = auth.uid() and rol = 'inventariado' and estado = 'activo');
-$$;
-```
-3. Sustituye la política `solo_administradores` de las tablas que correspondan
-por políticas específicas por rol (ej. `insert` para inventariados en
-`movimiento_inventario`, pero `delete` solo para administradores).
-
-## Cambios necesarios en el código TypeScript
-
-Este esquema cambia `usuario.id_usuario` de `integer` a `uuid` (referencia
-1:1 con `auth.users`). Hay que actualizar:
-
-- `src/lib/types.ts`
-
-- `Usuario.id_usuario: number` → `string`
-- `MovimientoInventario.id_usuario: number` → `string`
-- `Merma.id_usuario: number` → `string`
-- `AjusteInventario.id_usuario: number` → `string`
-- `src/lib/data.ts`
-
-- `UsuarioActual.id_usuario: number | null` → `string | null`
-
-El resto del código (RPCs, políticas) se adapta solo.
+- **El correlativo se genera en el servidor** (tabla `serie`) para evitar
+  race conditions si dos cajas venden al mismo tiempo.
+- **Los movimientos son append-only**. Editar o anular una venta NO los borra:
+  se crea un movimiento inverso con `id_movimiento_origen` apuntando al
+  original y `motivo_especial = 'reversion_edicion' | 'reversion_anulacion'`.
+- **El detalle anterior no se borra**: se marca `estado = 'anulado'` y se
+  insertan nuevas líneas con `estado = 'activo'`.
+- El stock se recalcula por triggers a partir de los movimientos. La tabla
+  `stock_actual` es solo cache; nunca escribirla desde la aplicación.
