@@ -34,6 +34,13 @@ function check<T>(
   return (res.data ?? []) as T;
 }
 
+type RelacionSimple<T> = T | T[] | null;
+
+function unico<T>(rel: RelacionSimple<T> | undefined): T | null {
+  if (!rel) return null;
+  return Array.isArray(rel) ? (rel[0] ?? null) : rel;
+}
+
 type FilaProductoCruda = {
   id_producto: number;
   id_categoria: number;
@@ -46,8 +53,8 @@ type FilaProductoCruda = {
   precio_venta: number | string;
   stock_minimo: number;
   estado: boolean;
-  categoria: { nombre: string } | null;
-  stock_actual: { cantidad: number }[] | null;
+  categoria: RelacionSimple<{ nombre: string }>;
+  stock_actual: RelacionSimple<{ cantidad: number }>;
 };
 
 function normalizarProducto(p: FilaProductoCruda): ProductoConCategoria {
@@ -63,8 +70,8 @@ function normalizarProducto(p: FilaProductoCruda): ProductoConCategoria {
     precio_venta: Number(p.precio_venta),
     stock_minimo: p.stock_minimo,
     estado: p.estado,
-    categoria: p.categoria?.nombre ?? "—",
-    stock_actual: p.stock_actual?.[0]?.cantidad ?? 0,
+    categoria: unico(p.categoria)?.nombre ?? "—",
+    stock_actual: unico(p.stock_actual)?.cantidad ?? 0,
   };
 }
 
@@ -215,9 +222,7 @@ export interface ConsultaVentas {
   desde?: string;
   hasta?: string;
   estado?: "activo" | "anulado";
-  /** Búsqueda por serie-correlativo (ej. "B001", "42", "B001-00000042"). */
   qSerie?: string;
-  /** Búsqueda por documento o nombre del cliente. */
   qCliente?: string;
 }
 
@@ -294,11 +299,23 @@ export async function getVentas({
   return { data: filas, total: res.count ?? 0 };
 }
 
+/**
+ * Detalle completo de una venta (cabecera + líneas).
+ *
+ * Sobre las líneas:
+ *   * Venta ACTIVA → solo se devuelven las líneas con estado='activo'.
+ *     Las líneas con estado='anulado' son versiones previas de ediciones
+ *     anteriores y no representan lo que se vendió realmente.
+ *   * Venta ANULADA → se devuelven TODAS las líneas (el RPC anular_venta
+ *     marca todo como anulado; queremos preservar el historial completo).
+ */
 export async function getVenta(id: number): Promise<VentaConDetalle | null> {
   if (!supabaseConfigurado) {
     const v = mock.ventas.find((x) => x.id_venta === id);
     if (!v) return null;
-    const items = mock.ventaDetalle.filter((d) => d.id_venta === id && d.estado === "activo");
+    const items = v.estado === "activo"
+      ? mock.ventaDetalle.filter((d) => d.id_venta === id && d.estado === "activo")
+      : mock.ventaDetalle.filter((d) => d.id_venta === id);
     return { ...v, items };
   }
 
@@ -311,22 +328,43 @@ export async function getVenta(id: number): Promise<VentaConDetalle | null> {
   if (errCab) throw new Error(errCab.message);
   if (!cabecera) return null;
 
-  const { data: detalles, error: errDet } = await supabase
+  let q = supabase
     .from("detalle_venta")
     .select("id_detalle_venta, id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal, estado, producto(nombre, marca, capacidad)")
     .eq("id_venta", id)
-    .eq("estado", "activo")
     .order("id_detalle_venta");
+
+  if ((cabecera as { estado?: string }).estado === "activo") {
+    q = q.eq("estado", "activo");
+  }
+
+  const { data: detalles, error: errDet } = await q;
   if (errDet) throw new Error(errDet.message);
 
   const items = (detalles ?? []).map((d) => {
-    const prod = (d as unknown as { producto: { nombre: string } | null }).producto;
+    const prod = unico(
+      (d as unknown as { producto: RelacionSimple<{ nombre: string }> }).producto,
+    );
     const resto = { ...d } as Record<string, unknown>;
     delete resto.producto;
-    return { ...resto, nombre_producto: prod?.nombre ?? "—" } as never;
+    return {
+      ...resto,
+      cantidad: Number(d.cantidad),
+      precio_unitario: Number(d.precio_unitario),
+      descuento_pct: Number(d.descuento_pct),
+      subtotal: Number(d.subtotal),
+      nombre_producto: prod?.nombre ?? "—",
+    } as never;
   });
 
-  return { ...(cabecera as never), items } as VentaConDetalle;
+  return {
+    ...(cabecera as Record<string, unknown>),
+    subtotal: Number(cabecera.subtotal),
+    igv: Number(cabecera.igv),
+    isc: Number(cabecera.isc),
+    total: Number(cabecera.total),
+    items,
+  } as unknown as VentaConDetalle;
 }
 
 // ---------------------------------------------------------------------------
