@@ -92,7 +92,9 @@ export async function editarVenta(
   input: VentaInput,
   contexto: ContextoVenta,
 ): Promise<Resultado<{ id_venta: number }>> {
-  const { data, error } = await supabase.rpc("editar_venta", {
+  // Solo nos interesa el `error`: la RPC devuelve el id, pero ya lo tenemos
+  // en el parámetro `id` y lo devolvemos tal cual.
+  const { error } = await supabase.rpc("editar_venta", {
     p_id_venta: id,
     p_tipo_doc_cliente: input.tipo_doc_cliente ?? null,
     p_cliente_documento: input.cliente_documento ?? null,
