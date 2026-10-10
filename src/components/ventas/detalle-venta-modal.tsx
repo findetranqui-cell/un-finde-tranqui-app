@@ -2,15 +2,19 @@
 
 import { useEffect, useState } from "react";
 import type { VentaConDetalle } from "@/lib/types";
+import { cn, formatFecha, formatSoles } from "@/lib/utils";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Alert } from "@/components/ui/alert";
-import { formatFecha, formatSoles } from "@/lib/utils";
 
 /**
  * Modal de solo-lectura con el detalle completo de una venta.
  * Se pide al endpoint `GET /api/ventas/:id` para asegurar datos frescos.
+ *
+ * Para ventas anuladas o editadas, las líneas conservan su estado y se
+ * muestran todas (activas y anuladas) con una marca visual en las anuladas.
+ * Esto permite ver el historial sin perder información de lo que se vendió.
  */
 export function DetalleVentaModal({
   idVenta,
@@ -84,14 +88,24 @@ export function DetalleVentaModal({
                 {venta.items.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-4 py-6 text-center text-muted">
-                      Sin líneas activas.
+                      Sin líneas registradas.
                     </td>
                   </tr>
                 )}
                 {venta.items.map((it) => (
-                  <tr key={it.id_detalle_venta}>
-                    <td className="px-4 py-2 font-medium text-slate-900">
-                      {it.nombre_producto ?? `#${it.id_producto}`}
+                  <tr
+                    key={it.id_detalle_venta}
+                    className={cn(it.estado === "anulado" && "text-muted")}
+                  >
+                    <td className="px-4 py-2 font-medium">
+                      <span className={cn(it.estado === "anulado" && "line-through decoration-slate-300")}>
+                        {it.nombre_producto ?? `#${it.id_producto}`}
+                      </span>
+                      {it.estado === "anulado" && (
+                        <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted">
+                          anulada
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-right font-mono">{it.cantidad}</td>
                     <td className="px-4 py-2 text-right font-mono">{formatSoles(it.precio_unitario)}</td>
@@ -134,7 +148,12 @@ function obtenerTitulo(v: VentaConDetalle | null, idVenta: number): string {
   return `#${idVenta}`;
 }
 
-/** Devuelve "Nombre · DNI 123" o "Consumidor final" si no hay datos. */
+/**
+ * Devuelve "Nombre · DNI 123", "DNI 123" o "Cliente Vario".
+ * SUNAT llama "Cliente Vario" a las ventas sin comprador identificado
+ * (Reglamento de Comprobantes de Pago). Se usa el mismo término en todo
+ * el sistema — listado, detalle y formulario — para no confundir al cajero.
+ */
 function obtenerClienteLinea(v: VentaConDetalle | null): string {
   if (!v) return "—";
   const nombre = v.cliente_nombre;
@@ -144,7 +163,7 @@ function obtenerClienteLinea(v: VentaConDetalle | null): string {
   if (nombre && documento) return `${nombre} · ${documento}`;
   if (nombre) return nombre;
   if (documento) return documento;
-  return "Consumidor final";
+  return "Cliente Vario";
 }
 
 function Dato({

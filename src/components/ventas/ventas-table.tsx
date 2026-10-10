@@ -16,16 +16,35 @@ import { DetalleVentaModal } from "./detalle-venta-modal";
 
 const POR_PAGINA = 10;
 
+/**
+ * Etiqueta para ventas sin cliente identificado.
+ * SUNAT la llama "Cliente Vario" (Reglamento de Comprobantes de Pago).
+ * Se mantiene el mismo término que el formulario de venta para no confundir
+ * al cajero entre pantallas.
+ */
+const CLIENTE_VARIO = "Cliente Vario";
+
 function nombreCliente(v: Venta): string {
-  return v.cliente_nombre ?? "Consumidor final";
+  return v.cliente_nombre ?? CLIENTE_VARIO;
 }
 
 export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalInicial: number }) {
   const router = useRouter();
+
+  /* Las filas viven en estado local porque la tabla se re-consulta vía
+     fetch cada vez que cambian filtros, página o el contador de recarga.
+     El prop `ventas` solo se usa como valor inicial del primer render. */
   const [filas, setFilas] = useState(ventas);
   const [total, setTotal] = useState(totalInicial);
   const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(false);
+
+  /* Contador que fuerza un re-fetch cuando lo incrementamos. Se necesita
+     porque `router.refresh()` no reinicia los useState locales: solo
+     actualiza los props del Server Component, y useState los ignora tras
+     el primer render. Sin esto, anular una venta no se refleja en la tabla
+     hasta recargar la página entera. */
+  const [recarga, setRecarga] = useState(0);
 
   // Filtros
   const [qCliente, setQCliente] = useState("");
@@ -62,7 +81,7 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
     }
     void cargar();
     return () => ctrl.abort();
-  }, [pagina, qCliente, desde, hasta, estado]);
+  }, [pagina, qCliente, desde, hasta, estado, recarga]);
 
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const paginaActual = Math.min(pagina, totalPaginas);
@@ -73,6 +92,13 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
     setHasta("");
     setEstado("todos");
     setPagina(1);
+  }
+
+  /** Recarga la tabla desde el servidor sin salir de la página. */
+  function recargar() {
+    setRecarga((n) => n + 1);
+    // También refresca el Server Component (contador del subtítulo, etc.)
+    router.refresh();
   }
 
   function exportarCSV() {
@@ -207,30 +233,34 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
                       : <StatusPill tone="danger">Anulada</StatusPill>}
                   </td>
                   <td className="px-4 py-3 text-center">
+                    {/* Única acción para ventas anuladas: ver el detalle.
+                        Las ventas activas además pueden editarse o anularse. */}
                     <div className="inline-flex flex-nowrap items-center gap-3">
                       <button
                         type="button"
                         onClick={() => setDetalleId(v.id_venta)}
                         className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline"
-                        title="Ver detalle"
+                        title="Ver detalle de la venta"
                       >
-                        <Eye className="size-3.5" aria-hidden /> Ver
+                        <Eye className="size-3.5" aria-hidden /> Ver doc.
                       </button>
-                      <Link
-                        href={`/ventas/${v.id_venta}/editar`}
-                        className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline"
-                        title={v.estado === "activo" ? "Editar venta" : "Ver documento"}
-                      >
-                        <Pencil className="size-3.5" aria-hidden />
-                        {v.estado === "activo" ? "Editar" : "Ver doc."}
-                      </Link>
+
                       {v.estado === "activo" && (
-                        <AnularVentaButton
-                          idVenta={v.id_venta}
-                          documento={v.serie_correlativo ?? `#${v.id_venta}`}
-                          onSuccess={() => { setPagina(1); router.refresh(); }}
-                          icon={<Ban className="size-3.5" aria-hidden />}
-                        />
+                        <>
+                          <Link
+                            href={`/ventas/${v.id_venta}/editar`}
+                            className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline"
+                            title="Editar venta"
+                          >
+                            <Pencil className="size-3.5" aria-hidden /> Editar
+                          </Link>
+                          <AnularVentaButton
+                            idVenta={v.id_venta}
+                            documento={v.serie_correlativo ?? `#${v.id_venta}`}
+                            onSuccess={recargar}
+                            icon={<Ban className="size-3.5" aria-hidden />}
+                          />
+                        </>
                       )}
                     </div>
                   </td>
