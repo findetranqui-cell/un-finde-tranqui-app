@@ -10,6 +10,11 @@
 -- El correlativo se calcula aquí, no en el cliente (anti race-condition).
 -- Los triggers de movimiento_inventario llenan stock_antes/despues y validan
 -- stock, así que la RPC no necesita hacerlo explícitamente.
+--
+-- Reglas SUNAT implementadas (Art. 8, Num. 3.10 del RCP):
+--   * Si el total SUPERA los S/ 700 → obligatorio DNI + apellidos y nombres.
+--   * Si el documento es RUC      → obligatoria razón social.
+--   * Igual o menor a S/ 700      → puede emitirse a "Cliente Vario".
 -- =============================================================================
 
 -- ---------- Helper: usuario actual ----------
@@ -56,6 +61,7 @@ create or replace function public.registrar_venta(
   p_serie              varchar,
   p_tipo_doc_cliente   public.tipo_doc_cliente,
   p_cliente_documento  varchar,
+  p_cliente_nombre     varchar,
   p_forma_pago         public.forma_pago,
   p_observacion        varchar,
   p_ip                 varchar,
@@ -89,25 +95,23 @@ begin
   if v_usuario is null then
     raise exception 'No hay sesión activa o tu usuario no está registrado';
   end if;
-
   if p_items is null or jsonb_array_length(p_items) = 0 then
     raise exception 'La venta debe tener al menos una línea';
   end if;
 
-  -- 1) Correlativo atómico
   v_corr := public.siguiente_correlativo('venta', p_serie);
   v_corr_str := lpad(v_corr::text, 8, '0');
 
-  -- 2) Cabecera
   insert into public.venta (
-    id_usuario, serie, correlativo, tipo_doc_cliente, cliente_documento,
+    id_usuario, serie, correlativo, tipo_doc_cliente, cliente_documento, cliente_nombre,
     forma_pago, observacion, ip_registro, estacion
   ) values (
-    v_usuario, p_serie, v_corr_str, p_tipo_doc_cliente, nullif(p_cliente_documento, ''),
+    v_usuario, p_serie, v_corr_str, p_tipo_doc_cliente,
+    nullif(trim(coalesce(p_cliente_documento, '')), ''),
+    nullif(trim(coalesce(p_cliente_nombre, '')), ''),
     p_forma_pago, nullif(p_observacion, ''), p_ip, p_estacion
   ) returning venta.id_venta into v_id_venta;
 
-  -- 3) Detalle + movimientos de salida
   for v_item in select * from jsonb_array_elements(p_items) loop
     v_id_prod := (v_item->>'id_producto')::integer;
     v_cant    := (v_item->>'cantidad')::integer;
@@ -144,12 +148,32 @@ begin
     v_total    := v_total + v_linea_tot;
   end loop;
 
-  -- 4) Totales
+  -- Art. 8, Num. 3.10 del RCP: obligatorio solo si el total SUPERA S/ 700.
+  if v_total > 700 then
+    if p_tipo_doc_cliente is null then
+      raise exception 'Ventas que superan S/ 700 requieren identificar al cliente (DNI)';
+    end if;
+    if p_cliente_documento is null or trim(p_cliente_documento) = '' then
+      raise exception 'Ventas que superan S/ 700 requieren el documento del cliente';
+    end if;
+    if p_cliente_nombre is null or trim(p_cliente_nombre) = '' then
+      raise exception 'Ventas que superan S/ 700 requieren apellidos y nombres completos del cliente';
+    end if;
+  end if;
+
+  -- Regla SUNAT: si el documento es RUC → obligatoria razón social.
+  if p_tipo_doc_cliente = 'RUC'
+     and (p_cliente_nombre is null or trim(p_cliente_nombre) = '') then
+    raise exception 'Ventas con RUC requieren la razón social del cliente';
+  end if;
+
+  -- `venta.id_venta` va calificado: `id_venta` también es un OUT parameter
+  -- de esta función (RETURNS TABLE), y sin el prefijo PostgreSQL no sabe a
+  -- cuál nos referimos.
   update public.venta
      set subtotal = v_subtotal, igv = v_igv, isc = v_isc, total = v_total
-   where id_venta = v_id_venta;
+   where venta.id_venta = v_id_venta;
 
-  -- 5) Auditoría
   insert into public.auditoria
     (tabla, id_registro, accion, id_usuario, usuario_nombre, ip, estacion, detalle)
   select 'venta', v_id_venta, 'crear', v_usuario, u.nombre, p_ip, p_estacion,
@@ -169,6 +193,7 @@ create or replace function public.editar_venta(
   p_id_venta           integer,
   p_tipo_doc_cliente   public.tipo_doc_cliente,
   p_cliente_documento  varchar,
+  p_cliente_nombre     varchar,
   p_forma_pago         public.forma_pago,
   p_observacion        varchar,
   p_ip                 varchar,
@@ -180,23 +205,23 @@ language plpgsql security invoker
 set search_path = public
 as $$
 declare
-  v_usuario integer := public.usuario_actual_id();
-  v_estado  public.estado_documento;
-  v_item    jsonb;
-  v_id_prod integer;
-  v_cant    integer;
-  v_precio  numeric(10,2);
-  v_desc    numeric(5,2);
-  v_isc_pct numeric(5,2);
-  v_base    numeric(10,2);
-  v_linea_igv numeric(10,2);
-  v_linea_isc numeric(10,2);
-  v_linea_tot numeric(10,2);
-  v_subtotal numeric(10,2) := 0;
-  v_igv      numeric(10,2) := 0;
-  v_isc      numeric(10,2) := 0;
-  v_total    numeric(10,2) := 0;
-  m          record;
+  v_usuario    integer := public.usuario_actual_id();
+  v_estado     public.estado_documento;
+  v_item       jsonb;
+  v_id_prod    integer;
+  v_cant       integer;
+  v_precio     numeric(10,2);
+  v_desc       numeric(5,2);
+  v_isc_pct    numeric(5,2);
+  v_base       numeric(10,2);
+  v_linea_igv  numeric(10,2);
+  v_linea_isc  numeric(10,2);
+  v_linea_tot  numeric(10,2);
+  v_subtotal   numeric(10,2) := 0;
+  v_igv        numeric(10,2) := 0;
+  v_isc        numeric(10,2) := 0;
+  v_total      numeric(10,2) := 0;
+  m            record;
 begin
   if v_usuario is null then
     raise exception 'No hay sesión activa o tu usuario no está registrado';
@@ -209,12 +234,12 @@ begin
   if v_estado = 'anulado' then
     raise exception 'No se puede editar una venta anulada';
   end if;
-
   if p_items is null or jsonb_array_length(p_items) = 0 then
     raise exception 'La venta debe tener al menos una línea';
   end if;
 
-  -- 1) Revertir movimientos ACTIVOS (aquellos que no tienen aún una reversión)
+  -- Revertir movimientos activos: los que son salidas primarias y aún no
+  -- tienen una reversión.
   for m in
     select mv.id_movimiento, mv.id_producto, mv.cantidad
     from public.movimiento_inventario mv
@@ -227,27 +252,27 @@ begin
       )
   loop
     insert into public.movimiento_inventario
-      (id_producto, tipo, cantidad, id_venta, id_movimiento_origen, motivo, motivo_especial, id_usuario, ip, estacion)
+      (id_producto, tipo, cantidad, id_venta, id_movimiento_origen, motivo, motivo_especial,
+       id_usuario, ip, estacion)
     values
       (m.id_producto, 'entrada', m.cantidad, p_id_venta, m.id_movimiento,
-       'Reversa por edición de venta', 'reversion_edicion', v_usuario, p_ip, p_estacion);
+       'Reversa por edición de venta', 'reversion_edicion',
+       v_usuario, p_ip, p_estacion);
   end loop;
 
-  -- 2) Marcar detalle anterior como anulado (no se borra)
   update public.detalle_venta
      set estado = 'anulado'
    where id_venta = p_id_venta and estado = 'activo';
 
-  -- 3) Actualizar cabecera
   update public.venta
      set tipo_doc_cliente  = p_tipo_doc_cliente,
-         cliente_documento = nullif(p_cliente_documento, ''),
+         cliente_documento = nullif(trim(coalesce(p_cliente_documento, '')), ''),
+         cliente_nombre    = nullif(trim(coalesce(p_cliente_nombre, '')), ''),
          forma_pago        = p_forma_pago,
          observacion       = nullif(p_observacion, ''),
          updated_at        = now()
    where id_venta = p_id_venta;
 
-  -- 4) Insertar nuevo detalle + nuevos movimientos
   for v_item in select * from jsonb_array_elements(p_items) loop
     v_id_prod := (v_item->>'id_producto')::integer;
     v_cant    := (v_item->>'cantidad')::integer;
@@ -284,16 +309,27 @@ begin
     v_total    := v_total + v_linea_tot;
   end loop;
 
-  -- 5) Totales
+  -- Art. 8, Num. 3.10 del RCP: obligatorio solo si el total SUPERA S/ 700.
+  if v_total > 700 then
+    if p_tipo_doc_cliente is null
+       or p_cliente_documento is null or trim(p_cliente_documento) = ''
+       or p_cliente_nombre is null or trim(p_cliente_nombre) = '' then
+      raise exception 'Ventas que superan S/ 700 requieren DNI y apellidos y nombres completos del cliente';
+    end if;
+  end if;
+
+  if p_tipo_doc_cliente = 'RUC'
+     and (p_cliente_nombre is null or trim(p_cliente_nombre) = '') then
+    raise exception 'Ventas con RUC requieren la razón social del cliente';
+  end if;
+
   update public.venta
      set subtotal = v_subtotal, igv = v_igv, isc = v_isc, total = v_total
    where id_venta = p_id_venta;
 
-  -- 6) Auditoría
   insert into public.auditoria
     (tabla, id_registro, accion, id_usuario, usuario_nombre, ip, estacion, detalle)
-  select 'venta', p_id_venta, 'editar', v_usuario, u.nombre, p_ip, p_estacion,
-         'Venta editada'
+  select 'venta', p_id_venta, 'editar', v_usuario, u.nombre, p_ip, p_estacion, 'Venta editada'
   from public.usuario u where u.id_usuario = v_usuario;
 
   return p_id_venta;
@@ -334,7 +370,7 @@ begin
     raise exception 'La venta ya está anulada';
   end if;
 
-  -- 1) Revertir movimientos activos
+  -- Revertir movimientos activos.
   for m in
     select mv.id_movimiento, mv.id_producto, mv.cantidad
     from public.movimiento_inventario mv
@@ -347,18 +383,18 @@ begin
       )
   loop
     insert into public.movimiento_inventario
-      (id_producto, tipo, cantidad, id_venta, id_movimiento_origen, motivo, motivo_especial, id_usuario, ip, estacion)
+      (id_producto, tipo, cantidad, id_venta, id_movimiento_origen, motivo, motivo_especial,
+       id_usuario, ip, estacion)
     values
       (m.id_producto, 'entrada', m.cantidad, p_id_venta, m.id_movimiento,
-       'Reversa por anulación de venta', 'reversion_anulacion', v_usuario, p_ip, p_estacion);
+       'Reversa por anulación de venta', 'reversion_anulacion',
+       v_usuario, p_ip, p_estacion);
   end loop;
 
-  -- 2) Marcar detalle como anulado
   update public.detalle_venta
      set estado = 'anulado'
    where id_venta = p_id_venta and estado = 'activo';
 
-  -- 3) Marcar cabecera como anulada
   update public.venta
      set estado               = 'anulado',
          motivo_anulacion     = p_motivo,
@@ -366,7 +402,6 @@ begin
          id_usuario_anulacion = v_usuario
    where id_venta = p_id_venta;
 
-  -- 4) Auditoría
   insert into public.auditoria
     (tabla, id_registro, accion, campo, valor_anterior, valor_nuevo,
      id_usuario, usuario_nombre, ip, estacion, detalle)
@@ -381,12 +416,24 @@ $$;
 -- Permisos: revocar de anon, otorgar a authenticated.
 revoke execute on function public.usuario_actual_id() from public, anon;
 revoke execute on function public.siguiente_correlativo(varchar, varchar) from public, anon;
-revoke execute on function public.registrar_venta(varchar, public.tipo_doc_cliente, varchar, public.forma_pago, varchar, varchar, varchar, jsonb) from public, anon;
-revoke execute on function public.editar_venta(integer, public.tipo_doc_cliente, varchar, public.forma_pago, varchar, varchar, varchar, jsonb) from public, anon;
+revoke execute on function public.registrar_venta(
+  varchar, public.tipo_doc_cliente, varchar, varchar, public.forma_pago,
+  varchar, varchar, varchar, jsonb
+) from public, anon;
+revoke execute on function public.editar_venta(
+  integer, public.tipo_doc_cliente, varchar, varchar, public.forma_pago,
+  varchar, varchar, varchar, jsonb
+) from public, anon;
 revoke execute on function public.anular_venta(integer, varchar, varchar, varchar) from public, anon;
 
 grant execute on function public.usuario_actual_id() to authenticated;
 grant execute on function public.siguiente_correlativo(varchar, varchar) to authenticated;
-grant execute on function public.registrar_venta(varchar, public.tipo_doc_cliente, varchar, public.forma_pago, varchar, varchar, varchar, jsonb) to authenticated;
-grant execute on function public.editar_venta(integer, public.tipo_doc_cliente, varchar, public.forma_pago, varchar, varchar, varchar, jsonb) to authenticated;
+grant execute on function public.registrar_venta(
+  varchar, public.tipo_doc_cliente, varchar, varchar, public.forma_pago,
+  varchar, varchar, varchar, jsonb
+) to authenticated;
+grant execute on function public.editar_venta(
+  integer, public.tipo_doc_cliente, varchar, varchar, public.forma_pago,
+  varchar, varchar, varchar, jsonb
+) to authenticated;
 grant execute on function public.anular_venta(integer, varchar, varchar, varchar) to authenticated;
