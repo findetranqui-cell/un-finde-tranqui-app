@@ -6,27 +6,34 @@ import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { ventaSchema, type VentaFormInput, type VentaInput } from "@/lib/validations";
+import {
+  crearVentaSchema,
+  type VentaFormInput,
+  type VentaInput,
+} from "@/lib/validations";
 import type { VentaConDetalle } from "@/lib/types";
 import { Field, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { Modal } from "@/components/ui/modal";
-import { formatSoles, formatFecha } from "@/lib/utils";
+import { cn, formatSoles, formatFecha, nivelStock } from "@/lib/utils";
 import { ProductoSelect, type ProductoOpcionVenta } from "@/components/inventario/producto-select";
 
 /**
  * Art. 8, Numeral 3.10 del Reglamento de Comprobantes de Pago:
  * la identificación del comprador es obligatoria cuando el importe total
  * de la venta SUPERA los S/ 700.00 (estrictamente mayor, no ≥).
- * Si el monto es igual o menor, el comprobante puede emitirse sin
- * identificar al comprador como "Cliente Vario".
  */
 const UMBRAL_SUNAT = 700;
 
 function filaVacia() {
-  return { id_producto: 0, cantidad: 1, precio_unitario: 0, descuento_pct: 0 };
+  return {
+    id_producto: 0,
+    cantidad: 1,
+    precio_unitario: undefined as unknown as number,
+    descuento_pct: 0,
+  };
 }
 
 interface TotalesVenta {
@@ -73,6 +80,14 @@ export function VentaForm({
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
   const [enviando, setEnviando] = useState(false);
 
+  /* Resolver con la validación de stock incorporada al schema.
+     Se memoiza para no recrear el resolver en cada render.
+     Ver `crearVentaSchema` para el por qué de esta factory. */
+  const resolver = useMemo(
+    () => zodResolver(crearVentaSchema(productos)),
+    [productos],
+  );
+
   const {
     register,
     control,
@@ -80,10 +95,13 @@ export function VentaForm({
     setError,
     clearErrors,
     setValue,
+    trigger,
     formState: { errors, isSubmitting },
   } = useForm<VentaFormInput, unknown, VentaInput>({
-    resolver: zodResolver(ventaSchema),
-    mode: "onTouched",
+    resolver,
+    /* mode: "onChange" para que el error de stock aparezca en cuanto el
+       usuario escribe una cantidad inválida, sin esperar a que haga blur. */
+    mode: "onChange",
     defaultValues: venta
       ? {
           tipo_doc_cliente: venta.tipo_doc_cliente ?? "",
@@ -111,14 +129,13 @@ export function VentaForm({
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
 
   const tipoDoc = useWatch({ control, name: "tipo_doc_cliente" });
-  const items = useWatch({ control, name: "items" });
+  const itemsObservados = useWatch({ control, name: "items" });
 
   const totales = useMemo(
-    () => calcularTotales((items ?? []) as VentaInput["items"], productos),
-    [items, productos],
+    () => calcularTotales((itemsObservados ?? []) as VentaInput["items"], productos),
+    [itemsObservados, productos],
   );
 
-  // Estrictamente mayor: S/ 700.00 exactos NO requieren identificación.
   const superaUmbral = totales.total > UMBRAL_SUNAT;
   const nombreObligatorio = Boolean(tipoDoc) || superaUmbral;
   const labelNombre =
@@ -126,26 +143,12 @@ export function VentaForm({
     : tipoDoc === "DNI" ? "Apellidos y nombres completos"
     : "Nombre / Razón social";
 
-  /**
-   * Si la venta cruza el umbral mientras el tipo está en "Cliente Vario",
-   * forzamos DNI para que el usuario pueda escribir un documento. Se ejecuta
-   * solo cuando el campo está vacío, así no molesta si el usuario ya eligió.
-   */
   useEffect(() => {
     if (superaUmbral && !tipoDoc) {
       setValue("tipo_doc_cliente", "DNI", { shouldValidate: false });
     }
   }, [superaUmbral, tipoDoc, setValue]);
 
-  /**
-   * Al cambiar a "Cliente Vario" (tipo vacío), limpiamos documento y nombre.
-   * Sin esto, Zod exige "Selecciona DNI o RUC" porque detecta un documento
-   * huérfano sin tipo — un error que el usuario no entiende, ya que
-   * explícitamente eligió no identificar al cliente.
-   *
-   * Solo aplica cuando la venta NO supera el umbral: en ese caso el
-   * select ya tiene la opción "Cliente Vario" deshabilitada.
-   */
   function onTipoDocChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const nuevo = e.target.value;
     if (nuevo === "") {
@@ -155,7 +158,22 @@ export function VentaForm({
     }
   }
 
-  /** Paso 1: al enviar, se validan reglas SUNAT dependientes del total y se abre el modal. */
+  /**
+   * Autocompleta el precio y revalida la cantidad cuando se cambia de
+   * producto. La cantidad puede ser válida para el producto anterior y no
+   * serlo para el nuevo (stock distinto). Forzamos la revalidación para
+   * que el error aparezca al instante.
+   */
+  function onProductoChange(i: number, idProducto: number) {
+    const prod = productos.find((p) => p.id_producto === idProducto);
+    if (!prod) return;
+    setValue(`items.${i}.precio_unitario`, prod.precio_venta, {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+    void trigger(`items.${i}.cantidad`);
+  }
+
   function onSubmit(values: VentaInput) {
     const total = calcularTotales(values.items, productos).total;
     clearErrors(["cliente_documento", "cliente_nombre", "tipo_doc_cliente"]);
@@ -240,7 +258,7 @@ export function VentaForm({
               error={errors.cliente_documento?.message}
               hint={
                 tipoDoc === "DNI" ? "8 dígitos"
-                : tipoDoc === "RUC" ? "11 dígitos"
+                : tipoDoc === "RUC" ? "11 dígitos (Módulo 11)"
                 : superaUmbral ? "Obligatorio: el total supera S/ 700"
                 : "Opcional si no identificas al cliente"
               }
@@ -249,6 +267,8 @@ export function VentaForm({
                 id="cliente_documento"
                 disabled={readOnly || !tipoDoc}
                 maxLength={tipoDoc === "RUC" ? 11 : 8}
+                inputMode="numeric"
+                autoComplete="off"
                 aria-invalid={!!errors.cliente_documento}
                 {...register("cliente_documento")}
               />
@@ -288,10 +308,6 @@ export function VentaForm({
             />
           </Field>
 
-          {/* Aviso permanente mientras la venta supere el umbral.
-              El mensaje cita el total exacto para que se entienda que el
-              umbral aplica sobre el total (base + IGV + ISC), no sobre el
-              precio sin IGV que se escribe en cada línea. */}
           {superaUmbral && (
             <Alert tone="warning" title={`El total de ${formatSoles(totales.total)} supera el umbral de S/ 700`}>
               SUNAT exige identificar al cliente:{" "}
@@ -303,48 +319,76 @@ export function VentaForm({
 
         <FormSection title="Productos">
           {fields.length === 0 && <p className="text-sm text-muted">Sin líneas.</p>}
+
           {fields.map((f, i) => {
             const err = errors.items?.[i];
-            const prod = productos.find((p) => p.id_producto === Number(f.id_producto));
+            const itemActual = (itemsObservados ?? [])[i];
+            const idProducto = Number(itemActual?.id_producto ?? 0);
+            const prod = productos.find((p) => p.id_producto === idProducto);
+            const nivel = prod ? nivelStock(prod.stock_actual, prod.stock_minimo) : "ok";
             return (
-              <div key={f.id} className="grid items-start gap-3 md:grid-cols-[2fr_1fr_1fr_1fr_auto]">
+              <div key={f.id} className="grid items-start gap-3 md:grid-cols-[2fr_5rem_1fr_1fr_1fr_auto]">
                 <Field label="Producto" htmlFor={`prod-${i}`} required error={err?.id_producto?.message}>
                   <ProductoSelect
                     id={`prod-${i}`}
                     productos={productos}
+                    soloConStock
+                    mostrarStock={false}
                     disabled={readOnly}
                     aria-invalid={!!err?.id_producto}
-                    {...register(`items.${i}.id_producto`, num)}
+                    {...register(`items.${i}.id_producto`, {
+                      ...num,
+                      onChange: (e: React.ChangeEvent<HTMLSelectElement>) => {
+                        onProductoChange(i, Number(e.target.value));
+                      },
+                    })}
                   />
                 </Field>
+
+                <Field label="Stock" htmlFor={`stock-${i}`}>
+                  <Input
+                    id={`stock-${i}`}
+                    readOnly
+                    aria-readonly
+                    tabIndex={-1}
+                    className={cn(
+                      "text-center font-mono",
+                      nivel === "critico" && "font-semibold text-danger",
+                      nivel === "bajo" && "font-semibold text-warning",
+                    )}
+                    value={prod ? prod.stock_actual : ""}
+                    placeholder="—"
+                  />
+                </Field>
+
                 <Field label="Cantidad" htmlFor={`cant-${i}`} required error={err?.cantidad?.message}>
                   <Input
                     id={`cant-${i}`}
                     type="number"
                     min={1}
-                    step={1}
+                    max={prod?.stock_actual || undefined}
                     disabled={readOnly}
                     className="font-mono"
+                    aria-invalid={!!err?.cantidad}
                     {...register(`items.${i}.cantidad`, num)}
                   />
                 </Field>
-                <Field
-                  label="Precio S/"
-                  htmlFor={`precio-${i}`}
-                  required
-                  error={err?.precio_unitario?.message}
-                  hint={prod ? `Sugerido: ${formatSoles(prod.precio_venta)}` : undefined}
-                >
+
+                <Field label="Precio S/" htmlFor={`precio-${i}`} error={err?.precio_unitario?.message}>
                   <Input
                     id={`precio-${i}`}
                     type="number"
                     min={0}
                     step={0.01}
-                    disabled={readOnly}
+                    readOnly
+                    aria-readonly
+                    tabIndex={-1}
                     className="font-mono"
+                    placeholder="—"
                     {...register(`items.${i}.precio_unitario`, num)}
                   />
                 </Field>
+
                 <Field label="Desc. %" htmlFor={`desc-${i}`} error={err?.descuento_pct?.message}>
                   <Input
                     id={`desc-${i}`}
@@ -357,6 +401,7 @@ export function VentaForm({
                     {...register(`items.${i}.descuento_pct`, num)}
                   />
                 </Field>
+
                 {!readOnly && (
                   <Button
                     variant="secondary"
@@ -370,15 +415,13 @@ export function VentaForm({
               </div>
             );
           })}
+
           {!readOnly && (
             <Button variant="secondary" onClick={() => append(filaVacia())}>
               <Plus className="size-4" /> Agregar línea
             </Button>
           )}
 
-          {/* Total en vivo: una línea discreta para que el cajero sepa cuándo
-              cruza el umbral. El desglose completo vive en el modal de
-              confirmación. */}
           <div className="flex items-center justify-end gap-3 border-t border-border pt-3">
             <span className="text-[13px] text-muted">Total de la venta</span>
             <span className="font-mono text-base font-semibold text-navy">

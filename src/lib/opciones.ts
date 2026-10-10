@@ -12,7 +12,9 @@ export async function getProductoOpciones(): Promise<ProductoOpcion[]> {
 /** Opciones enriquecidas para el formulario de venta (incluye isc_pct). */
 export async function getProductoOpcionesVenta(): Promise<ProductoOpcionVenta[]> {
   const productos = await getProductosActivos();
-  return productos.map(({ id_producto, nombre, marca, capacidad, stock_actual, precio_venta, isc_pct }) => ({
-    id_producto, nombre, marca, capacidad, stock_actual, precio_venta, isc_pct,
-  }));
+  return productos
+    .filter((p) => p.stock_actual > 0)         // ← NUEVO
+    .map(({ id_producto, nombre, marca, capacidad, stock_actual, precio_venta, isc_pct }) => ({
+      id_producto, nombre, marca, capacidad, stock_actual, precio_venta, isc_pct,
+    }));
 }
