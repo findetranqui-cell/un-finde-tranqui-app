@@ -1,5 +1,17 @@
 /**
  * Schemas de Zod — reglas de negocio compartidas cliente/servidor.
+ *
+ * Sobre los campos del cliente en `ventaSchema`:
+ * El formulario puede emitir el valor en tres estados distintos:
+ *   1. String válido           → "70123456"
+ *   2. String vacío del select → ""   (cuando se elige "Cliente Vario")
+ *   3. `null` desde la BD      → null (al editar una venta existente)
+ *
+ * Por eso se usa `z.union([z.string()..., z.null(), z.literal("")])`
+ * en lugar de `.nullish()`: la unión hace explícito el contrato de tipos
+ * y evita depender de cómo Zod 4 implementa la cadena `optional().nullable()`.
+ * El `.transform()` normaliza los vacíos a `null` para que la RPC reciba
+ * siempre un valor consistente.
  */
 import { z } from "zod";
 
@@ -24,15 +36,66 @@ const fechaNoFutura = z
     error: "La fecha no puede ser futura",
   });
 
+/** String opcional: acepta "", null o undefined y los normaliza a null. */
+const stringOpcional = (max: number, mensajeMax?: string) =>
+  z
+    .union([z.string().trim().max(max, { error: mensajeMax ?? `Máximo ${max} caracteres` }), z.null(), z.literal("")])
+    .transform((v) => (v === "" || v === null ? null : v));
+
+// ---------- RUC peruano (Módulo 11) ----------
+
+/**
+ * Pesos fijos del algoritmo Módulo 11 de SUNAT, aplicados de izquierda a
+ * derecha a los 10 primeros dígitos del RUC.
+ */
+const PESOS_RUC = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2] as const;
+
+/** Prefijos válidos de RUC según SUNAT. */
+const PREFIJOS_RUC_VALIDOS = ["10", "15", "20"] as const;
+
+/**
+ * Valida un RUC peruano con el algoritmo Módulo 11, sin consumir APIs
+ * externas. Devuelve `null` si es válido, o un mensaje de error listo
+ * para mostrar al usuario.
+ *
+ * Reglas:
+ *   1. Exactamente 11 dígitos numéricos.
+ *   2. Prefijo (2 primeros dígitos) en {10, 15, 20}.
+ *   3. Dígito verificador (11.º) coincide con el calculado.
+ *
+ * Casos especiales del cálculo:
+ *   * Si 11 - (suma % 11) = 10 → dígito verificador es 0.
+ *   * Si 11 - (suma % 11) = 11 → dígito verificador es 1.
+ *
+ * Ejemplos verificados:
+ *   20131312955 → 94 % 11 = 6; 11-6 = 5  → válido.
+ *   20100070970 → 89 % 11 = 1; 11-1 = 10 → 0 → válido.
+ */
+export function validarRucPeruano(ruc: string): string | null {
+  if (!/^\d{11}$/.test(ruc)) return "El RUC debe tener 11 dígitos";
+
+  if (!PREFIJOS_RUC_VALIDOS.includes(ruc.slice(0, 2) as (typeof PREFIJOS_RUC_VALIDOS)[number])) {
+    return "El RUC debe empezar con 10, 15 o 20";
+  }
+
+  let suma = 0;
+  for (let i = 0; i < 10; i++) {
+    suma += Number(ruc[i]) * PESOS_RUC[i];
+  }
+
+  const resta = 11 - (suma % 11);
+  const digitoEsperado = resta === 10 ? 0 : resta === 11 ? 1 : resta;
+
+  if (Number(ruc[10]) !== digitoEsperado) {
+    return "El dígito verificador del RUC no es válido";
+  }
+  return null;
+}
+
 // ---------- Categoría ----------
 export const categoriaSchema = z.object({
   nombre: z.string().trim().min(2, requerido("El nombre es obligatorio")).max(80),
-  descripcion: z
-    .string()
-    .trim()
-    .max(500, { error: "La descripción no puede superar los 500 caracteres" })
-    .optional()
-    .transform((v) => (v === undefined || v === "" ? null : v)),
+  descripcion: stringOpcional(500, "La descripción no puede superar los 500 caracteres"),
   estado: z.enum(["activo", "inactivo"]).default("activo"),
 });
 export type CategoriaFormInput = z.input<typeof categoriaSchema>;
@@ -111,39 +174,42 @@ export const ventaDetalleSchema = z.object({
   descuento_pct: z.number().min(0).max(100).default(0),
 });
 
+/**
+ * Reglas SUNAT (Art. 8, Num. 3.10 del RCP):
+ *   * Boleta ≤ S/ 700: no requiere identificación ("Cliente Vario").
+ *   * Boleta > S/ 700: requiere DNI + apellidos y nombres completos.
+ *   * RUC: siempre requiere razón social.
+ *
+ * Este schema NO conoce el stock disponible (vive en la BD). Para la
+ * validación de stock, usar `crearVentaSchema(productos)` desde el
+ * formulario. Este `ventaSchema` es el que consume el backend.
+ */
 export const ventaSchema = z
   .object({
     tipo_doc_cliente: z
-      .union([z.enum(["DNI", "RUC"]), z.literal("")])
-      .optional()
-      .transform((v) => (v === "" || v === undefined ? null : v)),
-    cliente_documento: z
-      .string()
-      .trim()
-      .max(20)
-      .optional()
-      .transform((v) => (v === undefined || v === "" ? null : v)),
-    cliente_nombre: z
-      .string()
-      .trim()
-      .max(200, { error: "Máximo 200 caracteres" })
-      .optional()
-      .transform((v) => (v === undefined || v === "" ? null : v)),
+      .union([z.enum(["DNI", "RUC"]), z.literal(""), z.null()])
+      .transform((v) => (v === "" || v === null ? null : v)),
+    cliente_documento: stringOpcional(20),
+    cliente_nombre: stringOpcional(200),
     forma_pago: z.enum(["efectivo", "tarjeta", "yape_plin", "transferencia"]),
-    observacion: z.string().trim().max(255).optional().or(z.literal("")),
+    observacion: z
+      .union([z.string().trim().max(255), z.null(), z.literal("")])
+      .transform((v) => (v === "" || v === null ? "" : v)),
     items: z.array(ventaDetalleSchema).min(1, { error: "Agrega al menos un producto" }),
   })
   .superRefine((v, ctx) => {
     if (v.tipo_doc_cliente === "DNI" && v.cliente_documento && !/^\d{8}$/.test(v.cliente_documento)) {
       ctx.addIssue({ code: "custom", path: ["cliente_documento"], message: "El DNI debe tener 8 dígitos" });
     }
-    if (v.tipo_doc_cliente === "RUC" && v.cliente_documento && !/^\d{11}$/.test(v.cliente_documento)) {
-      ctx.addIssue({ code: "custom", path: ["cliente_documento"], message: "El RUC debe tener 11 dígitos" });
+    if (v.tipo_doc_cliente === "RUC" && v.cliente_documento) {
+      const errorRuc = validarRucPeruano(v.cliente_documento);
+      if (errorRuc) {
+        ctx.addIssue({ code: "custom", path: ["cliente_documento"], message: errorRuc });
+      }
     }
     if (v.cliente_documento && !v.tipo_doc_cliente) {
       ctx.addIssue({ code: "custom", path: ["tipo_doc_cliente"], message: "Selecciona DNI o RUC" });
     }
-    // Si hay documento, debe haber nombre/razón social (SUNAT art. 4.7)
     if (v.cliente_documento && !v.cliente_nombre) {
       ctx.addIssue({
         code: "custom",
@@ -154,6 +220,45 @@ export const ventaSchema = z
   });
 export type VentaInput = z.infer<typeof ventaSchema>;
 export type VentaFormInput = z.input<typeof ventaSchema>;
+
+/** Mínima forma que necesita el schema de venta para validar stock. */
+export interface ProductoParaStock {
+  id_producto: number;
+  nombre?: string;
+  stock_actual: number;
+}
+
+/**
+ * Factory del schema de venta para el formulario: añade al schema base una
+ * validación de stock por línea.
+ *
+ * IMPORTANTE: esta validación tiene que estar en el SCHEMA (no en `validate`
+ * de `register`) porque cuando `useForm` tiene un `resolver`, los validadores
+ * a nivel de campo se ignoran durante `handleSubmit`. Es un comportamiento
+ * documentado de React Hook Form.
+ *
+ * La comprobación también es coherente con el trigger de `movimiento_inventario`
+ * (que sigue siendo la barrera definitiva contra condiciones de carrera).
+ *
+ * No detecta el caso de varias líneas del mismo producto cuya suma supere el
+ * stock: para eso, el trigger de la BD es la autoridad final.
+ */
+export function crearVentaSchema(productos: ProductoParaStock[]) {
+  return ventaSchema.superRefine((v, ctx) => {
+    v.items.forEach((it, i) => {
+      const prod = productos.find((p) => p.id_producto === Number(it.id_producto));
+      if (!prod) return;
+      if (it.cantidad > prod.stock_actual) {
+        const nombre = prod.nombre ? ` de "${prod.nombre}"` : "";
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", i, "cantidad"],
+          message: `Solo hay ${prod.stock_actual} ${prod.stock_actual === 1 ? "unidad" : "unidades"}${nombre} en stock`,
+        });
+      }
+    });
+  });
+}
 
 export const anularVentaSchema = z.object({
   motivo: z.string().trim().min(5, { error: "El motivo debe tener al menos 5 caracteres" }).max(255),
