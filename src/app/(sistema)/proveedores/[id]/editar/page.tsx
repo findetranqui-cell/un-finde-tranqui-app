@@ -21,6 +21,8 @@ export default async function EditarProveedorPage({ params }: { params: Promise<
         idProveedor={id}
         proveedor={{
           nombre: proveedor.nombre,
+          ruc: proveedor.ruc ?? "",
+          direccion: proveedor.direccion ?? "",
           contacto: proveedor.contacto ?? "",
           telefono: proveedor.telefono ?? "",
           email: proveedor.email ?? "",

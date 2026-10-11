@@ -126,7 +126,7 @@ export function ProductoForm({
               htmlFor="stock_actual"
               required
               error={errors.stock_actual?.message}
-              hint={editando ? "Para cambiar el stock usa Movimientos o Ajustes." : undefined}
+              hint="El stock inicia en cero y se actualiza desde Compras, Movimientos o Ajustes."
             >
               <Input
                 id="stock_actual"
@@ -134,8 +134,8 @@ export function ProductoForm({
                 min={0}
                 step={1}
                 className="font-mono"
-                readOnly={editando}
-                aria-readonly={editando}
+                readOnly
+                aria-readonly
                 aria-invalid={!!errors.stock_actual}
                 {...register("stock_actual", num)}
               />
@@ -156,6 +156,7 @@ export function ProductoForm({
         </FormSection>
 
         <FormSection title="Proveedores asociados">
+          <p className="text-sm text-muted">Estos precios son una referencia del catálogo. El costo y la cantidad que ingresan al inventario se registran en cada compra.</p>
           {fields.length === 0 && (
             <p className="text-sm text-muted">Sin proveedores asociados. Puedes agregarlos ahora o después.</p>
           )}

@@ -20,9 +20,10 @@ export default async function MovimientosPage() {
         title="Movimientos de inventario"
         subtitle={`Últimos ${recientes.length} de ${total} movimientos registrados`}
         action={
-          <LinkButton href="/movimientos/nuevo">
-            <Plus className="size-4" /> Registrar movimiento
-          </LinkButton>
+          <div className="flex flex-wrap gap-2">
+            <LinkButton href="/entradas/nueva">Registrar compra</LinkButton>
+            <LinkButton href="/movimientos/nuevo" variant="secondary"><Plus className="size-4" /> Registrar salida</LinkButton>
+          </div>
         }
       />
       <Card className="overflow-x-auto">

@@ -12,7 +12,9 @@ export default async function NuevoMovimientoPage({ searchParams }: PageProps<"/
   const sp = await searchParams;
   const [productos, usuario] = await Promise.all([getProductoOpciones(), getUsuarioActual()]);
   const productoInicial = Number(sp.producto) || undefined;
-  const tipoInicial = sp.tipo === "salida" ? "salida" : "entrada";
+  // Las entradas de compras se registran en Compras, con proveedor y detalle.
+  // Este formulario queda para salidas y otros movimientos operativos.
+  const tipoInicial = "salida";
 
   return (
     <>

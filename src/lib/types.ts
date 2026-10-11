@@ -8,6 +8,8 @@ export type EstadoGeneral = "activo" | "inactivo";
 export type RolUsuario = "administrador" | "inventariado" | "dueno";
 export type TipoMovimiento = "entrada" | "salida";
 export type EstadoAlerta = "activa" | "resuelta";
+export type TipoDocumentoEntrada = "factura" | "boleta" | "guia" | "otro";
+export type EstadoEntrada = "registrada" | "anulada";
 
 export interface Usuario {
   id_usuario: string;
@@ -27,6 +29,8 @@ export interface Categoria {
 export interface Proveedor {
   id_proveedor: number;
   nombre: string;
+  ruc: string | null;
+  direccion: string | null;
   contacto: string | null;
   telefono: string | null;
   email: string | null;
@@ -99,6 +103,35 @@ export interface AlertaStock {
   estado: EstadoAlerta;
   fecha_generacion: string;
   fecha_resolucion: string | null;
+}
+
+export interface DetalleEntrada {
+  id_detalle: number;
+  id_entrada: number;
+  id_producto: number;
+  cantidad: number;
+  precio_compra: number;
+  subtotal: number;
+  producto?: { nombre: string; marca?: string } | null;
+}
+
+export interface Entrada {
+  id_entrada: number;
+  id_proveedor: number;
+  id_usuario: string;
+  tipo_documento: TipoDocumentoEntrada;
+  serie: string | null;
+  numero: string | null;
+  fecha_documento: string;
+  subtotal: number;
+  igv: number;
+  total: number;
+  estado: EstadoEntrada;
+  observacion: string | null;
+  motivo_anulacion: string | null;
+  created_at: string;
+  proveedor?: { nombre: string } | null;
+  detalle_entrada?: DetalleEntrada[];
 }
 
 /** Nivel de stock calculado a partir de stock_actual vs stock_minimo. */

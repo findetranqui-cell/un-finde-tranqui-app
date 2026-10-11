@@ -63,6 +63,18 @@ export const productoSchema = z.object({
 });
 export type ProductoInput = z.infer<typeof productoSchema>;
 
+/**
+ * Alta rápida desde una compra: el artículo nace con precio de venta cero y
+ * se vincula al proveedor únicamente cuando se confirma la entrada.
+ */
+export const productoEntradaSchema = productoSchema.extend({
+  precio_venta: z
+    .number({ error: "El precio de venta debe ser un número" })
+    .nonnegative({ error: "El precio de venta no puede ser negativo" })
+    .multipleOf(0.01, { error: "Máximo 2 decimales" }),
+});
+export type ProductoEntradaInput = z.infer<typeof productoEntradaSchema>;
+
 /** UT-71: el estado se cambia sin modificar los demás campos del producto. */
 export const estadoProductoSchema = z.object({
   estado: z.enum(["activo", "inactivo"]),
@@ -142,6 +154,12 @@ export const proveedorSchema = z.object({
     .trim()
     .min(2, requerido("El nombre es obligatorio"))
     .max(100, requerido("El nombre no puede pasar de 100 caracteres")),
+  ruc: z
+    .string()
+    .trim()
+    .max(11, requerido("El RUC no puede pasar de 11 dígitos"))
+    .refine((v) => v === "" || /^\d{11}$/.test(v), { error: "El RUC debe tener 11 dígitos" }),
+  direccion: z.string().trim().max(255, requerido("La dirección no puede pasar de 255 caracteres")),
   contacto: z.string().trim().max(120, requerido("El contacto no puede pasar de 120 caracteres")),
   telefono: z
     .string()

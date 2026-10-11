@@ -13,7 +13,7 @@ import type { Resultado } from "./productos";
 
 export { clienteBackend } from "./productos";
 
-const COLUMNAS = "id_proveedor, nombre, contacto, telefono, email, estado";
+const COLUMNAS = "id_proveedor, nombre, ruc, direccion, contacto, telefono, email, estado";
 type Estado = Proveedor["estado"];
 export type ProveedorConConteo = Proveedor & { productos: number };
 
@@ -68,7 +68,13 @@ export function validarEstado(body: unknown): Resultado<{ estado: Estado }> {
 }
 
 function errorBD(e: { message: string; code?: string }): Resultado<never> {
-  if (e.code === "23505") return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+  if (e.code === "23505") {
+    return {
+      ok: false,
+      status: 409,
+      error: e.message.toLowerCase().includes("ruc") ? "Ya existe un proveedor con ese RUC" : "Ya existe un proveedor con ese nombre",
+    };
+  }
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para esta operación (RLS)" };
   }
@@ -79,11 +85,26 @@ function errorBD(e: { message: string; code?: string }): Resultado<never> {
 function aFila(input: ProveedorInput) {
   return {
     nombre: input.nombre,
+    ruc: input.ruc || null,
+    direccion: input.direccion || null,
     contacto: input.contacto || null,
     telefono: input.telefono || null,
     email: input.email || null,
     estado: input.estado,
   };
+}
+
+async function rucDuplicado(
+  supabase: SupabaseClient,
+  ruc: string,
+  excluirId?: number,
+): Promise<Resultado<boolean>> {
+  if (!ruc) return { ok: true, status: 200, data: false };
+  let q = supabase.from("proveedor").select("id_proveedor").eq("ruc", ruc).limit(1);
+  if (excluirId) q = q.neq("id_proveedor", excluirId);
+  const { data, error } = await q;
+  if (error) return errorBD(error);
+  return { ok: true, status: 200, data: (data?.length ?? 0) > 0 };
 }
 
 /** Evita duplicados sin importar mayúsculas. */
@@ -107,6 +128,9 @@ export async function crearProveedor(
   const dup = await nombreDuplicado(supabase, input.nombre);
   if (!dup.ok) return dup;
   if (dup.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+  const dupRuc = await rucDuplicado(supabase, input.ruc);
+  if (!dupRuc.ok) return dupRuc;
+  if (dupRuc.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese RUC" };
 
   const { data, error } = await supabase.from("proveedor").insert(aFila(input)).select("id_proveedor").single();
   if (error) return errorBD(error);
@@ -121,6 +145,9 @@ export async function actualizarProveedor(
   const dup = await nombreDuplicado(supabase, input.nombre, id);
   if (!dup.ok) return dup;
   if (dup.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+  const dupRuc = await rucDuplicado(supabase, input.ruc, id);
+  if (!dupRuc.ok) return dupRuc;
+  if (dupRuc.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese RUC" };
 
   const { data, error } = await supabase
     .from("proveedor")

@@ -30,6 +30,9 @@ aplican después de esa historia como migraciones nuevas.
 | `20261005000003_migrar_usuario_a_uuid.sql` | Enlaza perfiles con `auth.users` por email y migra IDs y referencias a UUID. Se detiene si algún email no tiene coincidencia. |
 | `20261005000004_rpc_inventario_uuid.sql` | Actualiza las RPC para usar UUID. |
 | `20261005000005_rls_politicas_uuid.sql` | Activa RLS y limita el acceso a administradores activos. |
+| `20261010000000_crear_entradas_compra.sql` | Añade compras/entradas con cabecera, detalle, movimientos, auditoría, RLS y RPC transaccionales. |
+| `20261011000000_permitir_precio_venta_cero.sql` | Permite crear desde una compra productos cuyo precio de venta todavía no ha sido definido. |
+| `20261011000001_ampliar_datos_proveedor.sql` | Añade RUC y dirección al proveedor, con validación de 11 dígitos y unicidad del RUC. |
 
 La migración `20261003000000_categoria_nombre_unico.sql` garantiza nombres
 únicos ignorando mayúsculas y espacios exteriores. Desactiva duplicados
@@ -135,6 +138,55 @@ values (
 ```
 
 A partir de ahí ese usuario ya puede entrar a la app y gestionar todo.
+
+También puedes usar [`crear_perfil_admin_produccion.sql`](./crear_perfil_admin_produccion.sql)
+después de crear la cuenta en Auth. El script solo enlaza el `auth.uid()` con
+`public.usuario`; no contiene contraseñas y se detiene si el correo todavía no
+existe en `auth.users`. Para revisar el estado sin modificar datos, ejecuta
+[`verificar_produccion.sql`](./verificar_produccion.sql).
+
+### Preparar producción antes de cambiar Vercel
+
+1. Haz un respaldo del proyecto hosted de producción.
+2. Desde este repositorio, enlaza la CLI al proyecto de producción y ejecuta
+   `supabase db push`. Este comando aplica únicamente las migraciones pendientes
+   de `supabase/migrations/`; no ejecuta `seed.sql`.
+3. Ejecuta `verificar_produccion.sql` en el SQL Editor y confirma que las tablas,
+   RLS, políticas y funciones aparecen como existentes.
+4. Crea el usuario administrador en Auth y ejecuta
+   `crear_perfil_admin_produccion.sql` con su correo y nombre reales.
+5. En Vercel configura las variables de Producción con la URL y la publishable
+   key de producción. Puedes mantener Preview apuntando a dev para probar antes
+   de publicar.
+6. Genera un nuevo despliegue y valida inicio de sesión, dashboard, productos y
+   categorías antes de entregar el dominio público.
+
+No uses `seed.sql` en producción: contiene datos de prueba y credenciales de
+desarrollo.
+
+## Flujo de compras e inventario
+
+El alta de producto solo crea el artículo de catálogo y deja `stock_actual` en
+cero. Para aumentar existencias se usa **Compras → Registrar compra**. La
+operación solicita proveedor, documento, fecha y una o más líneas con cantidad
+y precio unitario. El servidor recalcula subtotal y total, registra el detalle,
+actualiza el stock, crea los movimientos y deja una fila de auditoría en una
+sola transacción.
+
+Cuando la compra tiene una serie (por ejemplo, `F001`), la RPC genera el número
+correlativo de ocho dígitos por fecha, tipo y serie: comienza en `00000001` cada
+día y conserva los números de fechas anteriores. El cliente no puede elegir ese
+número ni provocar duplicados en operaciones concurrentes.
+
+Las compras no se borran físicamente. Si una recepción se registró por error,
+se anula mediante `anular_entrada`, que genera los movimientos inversos y
+conserva el documento y su motivo. Esto mantiene la trazabilidad solicitada por
+el curso.
+
+Para probarlo en el proyecto Dev, enlaza la CLI a ese proyecto y aplica las
+migraciones pendientes desde esta carpeta. La aplicación local debe usar la URL
+y la publishable key de Dev en `.env.local`. No uses las credenciales de Dev en
+Vercel Production.
 
 ### Añadir más usuarios (cualquier entorno)
 

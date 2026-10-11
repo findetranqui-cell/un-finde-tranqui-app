@@ -80,8 +80,15 @@ export async function crearProducto(
   supabase: SupabaseClient,
   input: ProductoInput,
 ): Promise<Resultado<{ id_producto: number }>> {
-  const { proveedores, ...producto } = input;
-  const { data, error } = await supabase.from("producto").insert(producto).select("id_producto").single();
+  const { proveedores, stock_actual: _stock, ...producto } = input;
+  void _stock;
+  // El catálogo no recibe existencias. El stock inicial siempre es cero y
+  // solo cambia al registrar una compra, una salida o un ajuste autorizado.
+  const { data, error } = await supabase
+    .from("producto")
+    .insert({ ...producto, stock_actual: 0 })
+    .select("id_producto")
+    .single();
   if (error) return errorBD(error);
 
   const id = data.id_producto as number;

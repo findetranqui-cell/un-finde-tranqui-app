@@ -12,12 +12,16 @@ const modulos = [
   { href: "/productos", label: "Productos" },
   { href: "/categorias", label: "Categorías" },
   { href: "/proveedores", label: "Proveedores" },
+  { href: "/entradas", label: "Compras" },
   { href: "/movimientos", label: "Movimientos" },
-  { href: "/mermas", label: "Mermas" },
-  { href: "/ajustes", label: "Ajustes" },
-  { href: "/reportes", label: "Reportes" },
-  { href: "/usuarios", label: "Usuarios" },
+  // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
+  { href: "/mermas", label: "Mermas", visible: false },
+  { href: "/ajustes", label: "Ajustes", visible: false },
+  { href: "/reportes", label: "Reportes", visible: false },
+  { href: "/usuarios", label: "Usuarios", visible: false },
 ];
+
+const modulosVisibles = modulos.filter((modulo) => modulo.visible !== false);
 
 export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }) {
   const pathname = usePathname();
@@ -36,7 +40,7 @@ export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }
         </Link>
 
         <nav className="hidden flex-1 items-center gap-1 overflow-x-auto lg:flex" aria-label="Módulos">
-          {modulos.map((m) => (
+          {modulosVisibles.map((m) => (
             <Link
               key={m.href}
               href={m.href}
@@ -80,7 +84,7 @@ export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }
 
       {abierto && (
         <nav className="border-t border-white/10 px-4 pb-3 lg:hidden" aria-label="Módulos">
-          {modulos.map((m) => (
+          {modulosVisibles.map((m) => (
             <Link
               key={m.href}
               href={m.href}

@@ -80,6 +80,7 @@ describe("POST /api/productos", () => {
 
     expect(insertados.producto).toHaveLength(1);
     expect(insertados.producto[0]).toMatchObject({ nombre: "Malbec Reserva", precio_venta: 49.9 });
+    expect(insertados.producto[0]).toMatchObject({ stock_actual: 0 });
     expect(insertados.producto[0]).not.toHaveProperty("proveedores");
     expect(insertados.producto_proveedor[0]).toMatchObject({ id_producto: 99, id_proveedor: 1, precio_compra: 30 });
   });

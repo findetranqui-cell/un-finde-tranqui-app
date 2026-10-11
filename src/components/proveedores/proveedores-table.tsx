@@ -31,7 +31,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
       .filter(
         (p) =>
           !q ||
-          [p.nombre, p.contacto, p.telefono, p.email].some((v) => (v ?? "").toLowerCase().includes(q)),
+          [p.nombre, p.ruc, p.direccion, p.contacto, p.telefono, p.email].some((v) => (v ?? "").toLowerCase().includes(q)),
       )
       .filter((p) => estado === "todos" || p.estado === estado)
       .sort((a, b) => {
@@ -106,7 +106,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <Input
-            placeholder="Buscar por nombre, contacto, teléfono o correo…"
+            placeholder="Buscar por nombre, RUC, dirección o contacto…"
             className="pl-9"
             value={busqueda}
             onChange={(e) => { setBusqueda(e.target.value); setPagina(1); }}
@@ -131,9 +131,11 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
             <tr>
               {encabezado("id_proveedor", "ID")}
               {encabezado("nombre", "Proveedor")}
+              <th className="px-4 py-3 font-medium uppercase">RUC</th>
               <th className="px-4 py-3 font-medium uppercase">Contacto</th>
               <th className="px-4 py-3 font-medium uppercase">Teléfono</th>
               <th className="px-4 py-3 font-medium uppercase">Correo</th>
+              <th className="px-4 py-3 font-medium uppercase">Dirección</th>
               {encabezado("productos", "Productos", true)}
               <th className="px-4 py-3 font-medium uppercase">Estado</th>
               <th className="px-4 py-3 text-right font-medium uppercase">Acciones</th>
@@ -142,7 +144,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
           <tbody className="divide-y divide-border">
             {visibles.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-muted">
+                <td colSpan={10} className="px-4 py-10 text-center text-muted">
                   No se encontraron proveedores con esos filtros.
                 </td>
               </tr>
@@ -151,6 +153,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
               <tr key={p.id_proveedor} className="hover:bg-slate-50">
                 <td className="px-4 py-3 font-mono text-muted">{p.id_proveedor}</td>
                 <td className="px-4 py-3 font-medium text-slate-900">{p.nombre}</td>
+                <td className="px-4 py-3 font-mono text-muted">{p.ruc || "—"}</td>
                 <td className="px-4 py-3">{p.contacto || "—"}</td>
                 <td className="px-4 py-3 font-mono text-muted">{p.telefono || "—"}</td>
                 <td className="px-4 py-3 text-muted">
@@ -160,6 +163,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
                     "—"
                   )}
                 </td>
+                <td className="px-4 py-3 text-muted">{p.direccion || "—"}</td>
                 <td className="px-4 py-3 text-right font-mono">{p.productos}</td>
                 <td className="px-4 py-3"><EstadoPill estado={p.estado} /></td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">

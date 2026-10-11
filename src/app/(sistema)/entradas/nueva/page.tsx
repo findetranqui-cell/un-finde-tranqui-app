@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
+import { getCategorias, getProveedores, getUsuarioActual } from "@/lib/data";
+import { getProductoOpciones } from "@/lib/opciones";
+import { PageHeader } from "@/components/ui/page-header";
+import { LinkButton } from "@/components/ui/button";
+import { EntradaForm } from "@/components/entradas/entrada-form";
+
+export const metadata: Metadata = { title: "Registrar compra" };
+
+export default async function NuevaEntradaPage() {
+  const [categorias, proveedores, productos, usuario] = await Promise.all([
+    getCategorias(),
+    getProveedores(),
+    getProductoOpciones(),
+    getUsuarioActual(),
+  ]);
+  return (
+    <>
+      <PageHeader
+        title="Registrar compra"
+        subtitle="Compras / Nueva entrada al almacén"
+        action={<LinkButton href="/entradas" variant="secondary"><ArrowLeft className="size-4" /> Volver al historial</LinkButton>}
+      />
+      {productos.length === 0 && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Todavía no hay productos en el catálogo. Puedes crear el primero desde el botón «Crear producto nuevo» dentro de la línea de compra.
+        </div>
+      )}
+      <EntradaForm categorias={categorias} proveedores={proveedores} productos={productos} usuario={usuario.nombre} />
+    </>
+  );
+}

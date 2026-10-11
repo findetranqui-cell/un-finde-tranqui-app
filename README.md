@@ -30,7 +30,7 @@ Sin `.env.local` la app funciona con **datos de prueba** (no guarda nada).
 ```
 src/app/(sistema)/    Pantallas con barra de navegación (route group, no aparece en la URL)
 src/app/login/        Acceso al sistema (Supabase Auth)
-src/app/api/          Endpoints del backend (productos, categorías)
+src/app/api/          Endpoints del backend (productos, categorías y compras)
 src/app/actions/      Server Actions (movimientos, mermas, ajustes, cerrar sesión)
 src/components/       Componentes reutilizables (ui/, productos/, inventario/...)
 src/lib/supabase/     Clientes de Supabase (navegador, servidor, admin, backend)
@@ -53,6 +53,7 @@ Esa carpeta es la única fuente de verdad: no hay scripts SQL sueltos fuera de a
 | `20261002000002_rpc_inventario.sql` | RPCs transaccionales (`registrar_movimiento`, `registrar_merma`, `registrar_ajuste`). |
 | `20261002000003_rls_politicas.sql` | Políticas RLS y helper `es_administrador()`. |
 | `20261003000000_categoria_nombre_unico.sql` | Índice único case-insensitive sobre `categoria.nombre` (UT-75). |
+| `20261010000000_crear_entradas_compra.sql` | Compras/entradas con cabecera, detalle, auditoría, RLS y RPC transaccionales. |
 
 Ver **`supabase/README.md`** para el detalle de cada archivo, cómo aplicarlas, cómo crear usuarios y cómo extender los roles.
 
@@ -107,6 +108,10 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 | GET | `/api/productos/:id` | Detalle con proveedores | UT-58 |
 | PUT | `/api/productos/:id` | Modifica producto (el stock no cambia aquí) | UT-68 |
 | PATCH | `/api/productos/:id/estado` | Cambia solo el estado (activo/inactivo) | UT-71 |
+| GET | `/api/entradas` | Historial de compras documentadas | Inventario |
+| POST | `/api/entradas` | Registra compra, detalle y actualización transaccional de stock | Inventario |
+| GET | `/api/entradas/:id` | Consulta una compra y sus líneas | Inventario |
+| POST | `/api/entradas/:id` | Anula la compra y revierte stock sin borrar historia | Inventario |
 
 Los **movimientos, mermas y ajustes no tienen endpoint REST**: van por Server Actions
 (`src/app/actions/inventario.ts`), que llaman a las RPC transaccionales de PostgreSQL
@@ -123,9 +128,14 @@ para registrar y actualizar stock en una sola transacción.
 ### Verificación manual
 
 1. `pnpm dev` e inicia sesión.
-2. Ve a **Productos → Nuevo producto**, completa el formulario y guarda.
-3. En Supabase > Table Editor > `producto`, confirma que aparece la fila nueva.
-4. Prueba datos inválidos (precio 0, stock con decimales, nombre vacío): el formulario
+2. Ve a **Productos → Nuevo producto**, completa el catálogo y guarda. El stock queda en cero.
+3. Ve a **Compras → Registrar compra**, selecciona proveedor, documento, productos,
+   cantidades y costos. Al confirmar, el stock aumenta y aparece el movimiento asociado.
+   Si ingresas una serie (por ejemplo, `F001`), el número se genera en el servidor con
+   ocho dígitos y se reinicia en `00000001` para cada nueva fecha.
+4. En Supabase Dev, consulta `entrada`, `detalle_entrada`, `movimiento_inventario`
+   y `auditoria` para comprobar la trazabilidad.
+5. Prueba datos inválidos (precio 0, cantidades decimales, documento incompleto): el formulario
 y el endpoint deben rechazarlos.
 
 ## Pantallas incluidas
@@ -137,6 +147,9 @@ y el endpoint deben rechazarlos.
 | `/productos` | Listado con búsqueda, filtros, orden, paginación y exportar CSV | UT-15, UT-18, UT-57 |
 | `/productos/nuevo` | Registro de producto (3 bloques + proveedores) | UT-14, UT-19, UT-27, UT-28 |
 | `/productos/[id]/editar` | Edición de producto | UT-16, UT-17 |
+| `/entradas` | Historial de compras y entradas | Inventario |
+| `/entradas/nueva` | Compra con proveedor, documento y detalle de productos | Inventario |
+| `/entradas/:id` | Detalle, auditoría visible y anulación con reversión | Inventario |
 | `/movimientos` | Historial de movimientos | UT-31 (básico) |
 | `/movimientos/nuevo` | Entrada / salida con vista previa de stock | UT-30 |
 | `/mermas/nuevo` | Registro de merma con costo total | UT-21, UT-22 |
@@ -171,8 +184,12 @@ validación Zod compartida (`src/lib/validations.ts`) y lógica de dominio en
 - **Contrato de retorno:** `src/lib/resultado.ts` define el tipo `Resultado<T>` que
 usan todos los módulos de dominio. Los helpers compartidos (por ejemplo
 `clienteBackend()`) viven en `src/lib/supabase/backend.ts`.
+- **Compras:** formulario → `/api/entradas` → RPC `registrar_entrada`; calcula totales,
+  bloquea productos con `FOR UPDATE`, actualiza stock y registra auditoría en una
+  sola transacción.
 - **Movimientos, mermas y ajustes:** Server Actions → RPC de PostgreSQL (todo en una
-transacción con `FOR UPDATE`, ver `supabase/migrations/20261002000002_rpc_inventario.sql`).
+transacción con `FOR UPDATE`). Las entradas por compra se realizan desde Compras,
+no editando `producto.stock_actual` desde el catálogo.
 - **Autenticación:** `src/proxy.ts` refresca la sesión en cada request y redirige a
 `/login` a quien no haya iniciado sesión.
 - **RLS:** cualquier usuario autenticado con perfil `activo` en `public.usuario` tiene

@@ -41,14 +41,14 @@ where not exists (select 1 from public.categoria);
 -- -----------------------------------------------------------------------------
 -- 2) Proveedores
 -- -----------------------------------------------------------------------------
-insert into public.proveedor (nombre, contacto, telefono, email, estado)
-select v.nombre, v.contacto, v.telefono, v.email, v.estado
+insert into public.proveedor (nombre, ruc, direccion, contacto, telefono, email, estado)
+select v.nombre, v.ruc, v.direccion, v.contacto, v.telefono, v.email, v.estado
 from (values
-  ('Distribuidora Santa Rita SAC', 'Carlos Ruiz',  '987654321', 'ventas@santarita.pe',    'activo'::public.estado_general),
-  ('Licores del Sur EIRL',         'María Torres', '912345678', null,                     'activo'::public.estado_general),
-  ('Importaciones Andinas',        null,           '956789123', 'pedidos@andinas.pe',     'activo'::public.estado_general),
-  ('Bodega Viñas del Norte',       'Pedro Salas',  '944111222', 'contacto@vinasnorte.pe', 'activo'::public.estado_general)
-) as v(nombre, contacto, telefono, email, estado)
+  ('Distribuidora Santa Rita SAC', '20481234567', 'Av. Los Laureles 145, Lima', 'Carlos Ruiz',  '987654321', 'ventas@santarita.pe',    'activo'::public.estado_general),
+  ('Licores del Sur EIRL',         '20556677889', 'Jr. Puno 220, Arequipa',      'María Torres', '912345678', null,                     'activo'::public.estado_general),
+  ('Importaciones Andinas',        '20601122334', 'Calle Los Álamos 87, Lima',   null,           '956789123', 'pedidos@andinas.pe',     'activo'::public.estado_general),
+  ('Bodega Viñas del Norte',       '20709988776', 'Av. Javier Prado 890, Lima',  'Pedro Salas',  '944111222', 'contacto@vinasnorte.pe', 'activo'::public.estado_general)
+) as v(nombre, ruc, direccion, contacto, telefono, email, estado)
 where not exists (select 1 from public.proveedor);
 
 -- -----------------------------------------------------------------------------

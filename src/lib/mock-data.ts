@@ -52,6 +52,8 @@ export const proveedores: Proveedor[] = [
   {
     id_proveedor: 1,
     nombre: "Distribuidora Santa Rita SAC",
+    ruc: "20481234567",
+    direccion: "Av. Los Laureles 145, Lima",
     contacto: "Carlos Ruiz",
     telefono: "987654321",
     email: "ventas@santarita.pe",
@@ -60,6 +62,8 @@ export const proveedores: Proveedor[] = [
   {
     id_proveedor: 2,
     nombre: "Licores del Sur EIRL",
+    ruc: "20556677889",
+    direccion: "Jr. Puno 220, Arequipa",
     contacto: "María Torres",
     telefono: "912345678",
     email: null,
@@ -68,6 +72,8 @@ export const proveedores: Proveedor[] = [
   {
     id_proveedor: 3,
     nombre: "Importaciones Andinas",
+    ruc: "20601122334",
+    direccion: "Calle Los Álamos 87, Lima",
     contacto: null,
     telefono: "956789123",
     email: "pedidos@andinas.pe",

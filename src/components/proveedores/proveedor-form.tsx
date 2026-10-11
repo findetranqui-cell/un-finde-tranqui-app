@@ -11,6 +11,8 @@ import { Card } from "@/components/ui/card";
 
 const VACIO: ProveedorInput = {
   nombre: "",
+  ruc: "",
+  direccion: "",
   contacto: "",
   telefono: "",
   email: "",
@@ -66,6 +68,9 @@ export function ProveedorForm({
             <Field label="Nombre o razón social" htmlFor="nombre" required error={errors.nombre?.message}>
               <Input id="nombre" placeholder="Ej: Distribuidora Don José" aria-invalid={!!errors.nombre} {...register("nombre")} />
             </Field>
+            <Field label="RUC" htmlFor="ruc" error={errors.ruc?.message} hint="Opcional; 11 dígitos">
+              <Input id="ruc" inputMode="numeric" maxLength={11} placeholder="Ej: 20481234567" className="font-mono" aria-invalid={!!errors.ruc} {...register("ruc")} />
+            </Field>
             <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
               <Select id="estado" {...register("estado")}>
                 <option value="activo">Activo</option>
@@ -100,6 +105,9 @@ export function ProveedorForm({
                 aria-invalid={!!errors.email}
                 {...register("email")}
               />
+            </Field>
+            <Field label="Dirección" htmlFor="direccion" error={errors.direccion?.message} hint="Opcional">
+              <Input id="direccion" placeholder="Ej: Av. Los Laureles 145, Lima" aria-invalid={!!errors.direccion} {...register("direccion")} />
             </Field>
           </div>
         </FormSection>
