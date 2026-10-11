@@ -13,6 +13,7 @@ const modulos = [
   { href: "/categorias", label: "Categorías" },
   { href: "/proveedores", label: "Proveedores" },
   { href: "/entradas", label: "Compras" },
+  { href: "/ventas", label: "Ventas" },
   { href: "/movimientos", label: "Movimientos" },
   // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
   { href: "/mermas", label: "Mermas", visible: false },

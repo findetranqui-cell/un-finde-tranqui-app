@@ -33,6 +33,7 @@ aplican después de esa historia como migraciones nuevas.
 | `20261010000000_crear_entradas_compra.sql` | Añade compras/entradas con cabecera, detalle, movimientos, auditoría, RLS y RPC transaccionales. |
 | `20261011000000_permitir_precio_venta_cero.sql` | Permite crear desde una compra productos cuyo precio de venta todavía no ha sido definido. |
 | `20261011000001_ampliar_datos_proveedor.sql` | Añade RUC y dirección al proveedor, con validación de 11 dígitos y unicidad del RUC. |
+| `20261012000000_crear_ventas_salida.sql` | Añade ventas, detalle, salidas, validaciones SUNAT, reversas, anulación, auditoría y numeración diaria. |
 
 La migración `20261003000000_categoria_nombre_unico.sql` garantiza nombres
 únicos ignorando mayúsculas y espacios exteriores. Desactiva duplicados

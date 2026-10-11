@@ -54,6 +54,7 @@ Esa carpeta es la única fuente de verdad: no hay scripts SQL sueltos fuera de a
 | `20261002000003_rls_politicas.sql` | Políticas RLS y helper `es_administrador()`. |
 | `20261003000000_categoria_nombre_unico.sql` | Índice único case-insensitive sobre `categoria.nombre` (UT-75). |
 | `20261010000000_crear_entradas_compra.sql` | Compras/entradas con cabecera, detalle, auditoría, RLS y RPC transaccionales. |
+| `20261012000000_crear_ventas_salida.sql` | Ventas/salidas con stock, validación SUNAT, edición, anulación, auditoría y numeración diaria. |
 
 Ver **`supabase/README.md`** para el detalle de cada archivo, cómo aplicarlas, cómo crear usuarios y cómo extender los roles.
 
@@ -112,6 +113,11 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 | POST | `/api/entradas` | Registra compra, detalle y actualización transaccional de stock | Inventario |
 | GET | `/api/entradas/:id` | Consulta una compra y sus líneas | Inventario |
 | POST | `/api/entradas/:id` | Anula la compra y revierte stock sin borrar historia | Inventario |
+| GET | `/api/ventas` | Historial filtrable de ventas activas y anuladas | Inventario |
+| POST | `/api/ventas` | Registra una venta, calcula impuestos y descuenta stock | Inventario |
+| GET | `/api/ventas/:id` | Consulta el detalle y la trazabilidad de una venta | Inventario |
+| PUT | `/api/ventas/:id` | Edita una venta mediante reversa y nueva versión | Inventario |
+| PATCH | `/api/ventas/:id` | Anula una venta y devuelve sus productos al stock | Inventario |
 
 Los **movimientos, mermas y ajustes no tienen endpoint REST**: van por Server Actions
 (`src/app/actions/inventario.ts`), que llaman a las RPC transaccionales de PostgreSQL
@@ -150,6 +156,9 @@ y el endpoint deben rechazarlos.
 | `/entradas` | Historial de compras y entradas | Inventario |
 | `/entradas/nueva` | Compra con proveedor, documento y detalle de productos | Inventario |
 | `/entradas/:id` | Detalle, auditoría visible y anulación con reversión | Inventario |
+| `/ventas` | Historial, filtros, exportación y acciones de venta | Inventario |
+| `/ventas/nueva` | Registro de salida con cliente, pago y productos | Inventario |
+| `/ventas/:id/editar` | Edición con reversa de movimientos | Inventario |
 | `/movimientos` | Historial de movimientos | UT-31 (básico) |
 | `/movimientos/nuevo` | Entrada / salida con vista previa de stock | UT-30 |
 | `/mermas/nuevo` | Registro de merma con costo total | UT-21, UT-22 |

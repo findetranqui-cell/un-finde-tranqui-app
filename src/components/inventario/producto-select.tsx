@@ -6,20 +6,31 @@ export interface ProductoOpcion {
   nombre: string;
   capacidad: string;
   stock_actual: number;
+  stock_minimo?: number;
   precio_venta: number;
+}
+
+export interface ProductoOpcionVenta extends ProductoOpcion {
+  marca?: string;
+  isc_pct?: number;
 }
 
 /** Selector de producto reutilizado por movimientos, mermas y ajustes. */
 export const ProductoSelect = forwardRef<
   HTMLSelectElement,
-  React.SelectHTMLAttributes<HTMLSelectElement> & { productos: ProductoOpcion[] }
->(function ProductoSelect({ productos, ...props }, ref) {
+  React.SelectHTMLAttributes<HTMLSelectElement> & {
+    productos: ProductoOpcion[];
+    soloConStock?: boolean;
+    mostrarStock?: boolean;
+  }
+>(function ProductoSelect({ productos, soloConStock = false, mostrarStock = true, ...props }, ref) {
+  const opciones = soloConStock ? productos.filter((p) => p.stock_actual > 0) : productos;
   return (
     <Select ref={ref} {...props}>
       <option value={0}>Selecciona un producto…</option>
-      {productos.map((p) => (
+      {opciones.map((p) => (
         <option key={p.id_producto} value={p.id_producto}>
-          {p.nombre} · {p.capacidad} (stock: {p.stock_actual})
+          {p.nombre} · {p.capacidad}{mostrarStock ? ` (stock: ${p.stock_actual})` : ""}
         </option>
       ))}
     </Select>

@@ -6,7 +6,8 @@ with requeridas(nombre) as (
   values
     ('usuario'), ('categoria'), ('producto'), ('proveedor'),
     ('producto_proveedor'), ('movimiento_inventario'), ('merma'),
-    ('ajuste_inventario'), ('alerta_stock')
+    ('ajuste_inventario'), ('alerta_stock'), ('venta'), ('detalle_venta'),
+    ('secuencia_venta'), ('auditoria')
 )
 select r.nombre as tabla,
        to_regclass('public.' || r.nombre) is not null as existe
@@ -18,7 +19,8 @@ with requeridas(nombre) as (
   values
     ('usuario'), ('categoria'), ('producto'), ('proveedor'),
     ('producto_proveedor'), ('movimiento_inventario'), ('merma'),
-    ('ajuste_inventario'), ('alerta_stock')
+    ('ajuste_inventario'), ('alerta_stock'), ('venta'), ('detalle_venta'),
+    ('secuencia_venta'), ('auditoria')
 )
 select r.nombre as tabla,
        coalesce(c.relrowsecurity, false) as rls_activo
@@ -45,7 +47,13 @@ select nombre, existe
     ('public.registrar_movimiento(integer,text,integer,timestamptz,text,text)',
      to_regprocedure('public.registrar_movimiento(integer,text,integer,timestamptz,text,text)') is not null),
     ('public.registrar_ajuste(integer,integer,timestamptz,text,text)',
-     to_regprocedure('public.registrar_ajuste(integer,integer,timestamptz,text,text)') is not null)
+     to_regprocedure('public.registrar_ajuste(integer,integer,timestamptz,text,text)') is not null),
+    ('public.registrar_venta(text,text,text,text,text,text,text,text,jsonb)',
+     to_regprocedure('public.registrar_venta(text,text,text,text,text,text,text,text,jsonb)') is not null),
+    ('public.editar_venta(integer,text,text,text,text,text,text,text,jsonb)',
+     to_regprocedure('public.editar_venta(integer,text,text,text,text,text,text,text,jsonb)') is not null),
+    ('public.anular_venta(integer,text,text,text)',
+     to_regprocedure('public.anular_venta(integer,text,text,text)') is not null)
   ) as funciones(nombre, existe);
 
 -- 5) Perfil administrativo: sustituye el correo por el administrador real.

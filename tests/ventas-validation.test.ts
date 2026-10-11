@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { crearVentaSchema, validarRucPeruano, ventaSchema } from "@/lib/validations";
+
+const base = {
+  tipo_doc_cliente: "",
+  cliente_documento: "",
+  cliente_nombre: "",
+  forma_pago: "efectivo" as const,
+  observacion: "",
+  items: [{ id_producto: 1, cantidad: 1, precio_unitario: 42, descuento_pct: 0 }],
+};
+
+describe("validación de ventas", () => {
+  it("normaliza Cliente Vario sin documento", () => {
+    const resultado = ventaSchema.safeParse(base);
+    expect(resultado.success).toBe(true);
+    if (resultado.success) expect(resultado.data.tipo_doc_cliente).toBeNull();
+  });
+
+  it("valida el dígito verificador del RUC peruano", () => {
+    expect(validarRucPeruano("20131312955")).toBeNull();
+    expect(validarRucPeruano("20131312954")).toMatch(/verificador/);
+  });
+
+  it("rechaza una cantidad mayor al stock disponible", () => {
+    const schema = crearVentaSchema([{ id_producto: 1, nombre: "Pisco", stock_actual: 2 }]);
+    const resultado = schema.safeParse({ ...base, items: [{ ...base.items[0], cantidad: 3 }] });
+    expect(resultado.success).toBe(false);
+    if (!resultado.success) expect(resultado.error.issues[0]?.message).toMatch(/Solo hay 2/);
+  });
+});

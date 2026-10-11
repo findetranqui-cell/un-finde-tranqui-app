@@ -14,11 +14,14 @@ import { createClient } from "./supabase/server";
 import type {
   Categoria,
   DetalleEntrada,
+  DetalleVenta,
   Entrada,
   MovimientoInventario,
   ProductoConCategoria,
   Proveedor,
   RolUsuario,
+  Venta,
+  VentaConDetalle,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -30,10 +33,13 @@ import type {
  * Si la tabla todavía no existe, avisa en la terminal y devuelve vacío
  * para que el resto del sistema siga funcionando.
  */
-function check<T>(
-  res: { data: T | null; error: { message: string; code?: string; hint?: string | null } | null },
-  que: string,
-): T {
+type Respuesta<T> = {
+  data: T | null;
+  error: { message: string; code?: string; hint?: string | null } | null;
+  count?: number | null;
+};
+
+function check<T>(res: Respuesta<T>, que: string): T {
   if (res.error && (res.error.code === "PGRST205" || res.error.code === "42P01")) {
     console.warn(`⚠ La tabla "${que}" no existe en Supabase todavía (ver supabase/crear_tablas_faltantes.sql)`);
     return [] as T;
@@ -44,13 +50,21 @@ function check<T>(
   return (res.data ?? []) as T;
 }
 
+type RelacionSimple<T> = T | T[] | null;
+
 type FilaProducto = Omit<ProductoConCategoria, "categoria" | "precio_venta"> & {
   precio_venta: number | string; // numeric llega como string desde PostgREST en algunos casos
-  categoria: { nombre: string } | null;
+  isc_pct?: number | string;
+  categoria: RelacionSimple<{ nombre: string }>;
 };
 
+function unico<T>(relacion: RelacionSimple<T> | undefined): T | null {
+  if (!relacion) return null;
+  return Array.isArray(relacion) ? relacion[0] ?? null : relacion;
+}
+
 function normalizarProducto(p: FilaProducto): ProductoConCategoria {
-  return { ...p, precio_venta: Number(p.precio_venta), categoria: p.categoria?.nombre ?? "—" };
+  return { ...p, precio_venta: Number(p.precio_venta), isc_pct: Number(p.isc_pct ?? 0), categoria: unico(p.categoria)?.nombre ?? "—" };
 }
 
 function mockConCategoria(): ProductoConCategoria[] {
@@ -61,7 +75,13 @@ function mockConCategoria(): ProductoConCategoria[] {
 }
 
 const COLUMNAS_PRODUCTO =
+  "id_producto, id_categoria, nombre, marca, capacidad, anada, stock_actual, stock_minimo, precio_venta, isc_pct, estado, categoria(nombre)";
+const COLUMNAS_PRODUCTO_BASE =
   "id_producto, id_categoria, nombre, marca, capacidad, anada, stock_actual, stock_minimo, precio_venta, estado, categoria(nombre)";
+
+function faltaColumnaIsc(res: { error: { code?: string; message: string } | null }) {
+  return Boolean(res.error && (res.error.code === "PGRST204" || res.error.message.includes("isc_pct")));
+}
 
 // ---------------------------------------------------------------------------
 // Productos, categorías, proveedores
@@ -71,7 +91,12 @@ export async function getProductos(): Promise<ProductoConCategoria[]> {
   if (!supabaseConfigurado) return mockConCategoria();
   const supabase = await createClient();
   const res = await supabase.from("producto").select(COLUMNAS_PRODUCTO).order("id_producto");
-  return check(res, "producto").map((p) => normalizarProducto(p as unknown as FilaProducto));
+  if (faltaColumnaIsc(res)) {
+    const fallback = await supabase.from("producto").select(COLUMNAS_PRODUCTO_BASE).order("id_producto");
+    return check<FilaProducto[]>(fallback as unknown as Respuesta<FilaProducto[]>, "producto")
+      .map((p) => normalizarProducto(p));
+  }
+  return check<FilaProducto[]>(res, "producto").map((p) => normalizarProducto(p));
 }
 
 /** Parámetros de consulta para UT-57. */
@@ -114,10 +139,10 @@ export async function getProductosPaginados({
   }
 
   const supabase = await createClient();
+  const patron = termino ? termino.replace(/[\\%_(),.]/g, "\\$&") : "";
   let consulta = supabase.from("producto").select(COLUMNAS_PRODUCTO, { count: "exact" });
   if (termino) {
     // Escapa caracteres que tienen significado en patrones PostgREST.
-    const patron = termino.replace(/[\\%_(),.]/g, "\\$&");
     consulta = consulta.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
   }
   if (idCategoria) consulta = consulta.eq("id_categoria", idCategoria);
@@ -125,8 +150,18 @@ export async function getProductosPaginados({
 
   const inicio = (pagina - 1) * limite;
   const res = await consulta.order("id_producto").range(inicio, inicio + limite - 1);
+  if (faltaColumnaIsc(res)) {
+    let base = supabase.from("producto").select(COLUMNAS_PRODUCTO_BASE, { count: "exact" });
+    if (termino) base = base.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
+    if (idCategoria) base = base.eq("id_categoria", idCategoria);
+    if (estado) base = base.eq("estado", estado);
+    const fallback = await base.order("id_producto").range(inicio, inicio + limite - 1);
+    const filas = check<FilaProducto[]>(fallback as unknown as Respuesta<FilaProducto[]>, "producto")
+      .map((p) => normalizarProducto(p));
+    return { data: filas, total: fallback.count ?? 0 };
+  }
   return {
-    data: check(res, "producto").map((p) => normalizarProducto(p as unknown as FilaProducto)),
+    data: check<FilaProducto[]>(res, "producto").map((p) => normalizarProducto(p)),
     total: res.count ?? 0,
   };
 }
@@ -146,13 +181,37 @@ export async function getProducto(id: number) {
     .select(`${COLUMNAS_PRODUCTO}, producto_proveedor(id_proveedor, precio_compra, proveedor(nombre))`)
     .eq("id_producto", id)
     .maybeSingle();
+  if (faltaColumnaIsc(res)) {
+    const fallback = await supabase
+      .from("producto")
+      .select(`${COLUMNAS_PRODUCTO_BASE}, producto_proveedor(id_proveedor, precio_compra, proveedor(nombre))`)
+      .eq("id_producto", id)
+      .maybeSingle();
+    if (fallback.error) check(fallback, "producto");
+    if (!fallback.data) return null;
+    const fila = fallback.data as unknown as FilaProducto & {
+      producto_proveedor: {
+        id_proveedor: number;
+        precio_compra: number | string;
+        proveedor: RelacionSimple<{ nombre: string }>;
+      }[];
+    };
+    return {
+      ...normalizarProducto(fila),
+      proveedores: fila.producto_proveedor.map((pp) => ({
+        id_proveedor: pp.id_proveedor,
+        precio_compra: Number(pp.precio_compra),
+        nombre: unico(pp.proveedor)?.nombre ?? "—",
+      })),
+    };
+  }
   if (res.error) check(res, "producto");
   if (!res.data) return null;
   const fila = res.data as unknown as FilaProducto & {
     producto_proveedor: {
       id_proveedor: number;
       precio_compra: number | string;
-      proveedor: { nombre: string } | null;
+      proveedor: RelacionSimple<{ nombre: string }>;
     }[];
   };
   return {
@@ -160,7 +219,7 @@ export async function getProducto(id: number) {
     proveedores: fila.producto_proveedor.map((pp) => ({
       id_proveedor: pp.id_proveedor,
       precio_compra: Number(pp.precio_compra),
-      nombre: pp.proveedor?.nombre ?? "—",
+      nombre: unico(pp.proveedor)?.nombre ?? "—",
     })),
   };
 }
@@ -238,6 +297,103 @@ export async function getEntrada(id: number): Promise<Entrada | null> {
 }
 
 // ---------------------------------------------------------------------------
+// Ventas
+// ---------------------------------------------------------------------------
+
+export interface ConsultaVentas {
+  pagina: number;
+  limite: number;
+  desde?: string;
+  hasta?: string;
+  estado?: "activo" | "anulado";
+  qSerie?: string;
+  qCliente?: string;
+}
+
+export interface PaginaVentas {
+  data: Venta[];
+  total: number;
+}
+
+const COLUMNAS_VENTA =
+  "id_venta, id_usuario, fecha, fecha_documento, serie, correlativo, serie_correlativo, " +
+  "tipo_doc_cliente, cliente_documento, cliente_nombre, forma_pago, subtotal, igv, isc, total, " +
+  "observacion, estado, motivo_anulacion, fecha_anulacion, id_usuario_anulacion, ip_registro, estacion";
+
+function normalizarVenta(fila: Record<string, unknown>): Venta {
+  return {
+    ...(fila as unknown as Venta),
+    subtotal: Number(fila.subtotal),
+    igv: Number(fila.igv),
+    isc: Number(fila.isc),
+  };
+}
+
+export async function getVentas({ pagina, limite, desde, hasta, estado, qSerie, qCliente }: ConsultaVentas): Promise<PaginaVentas> {
+  if (!supabaseConfigurado) return { data: [], total: 0 };
+
+  const supabase = await createClient();
+  let consulta = supabase.from("venta").select(COLUMNAS_VENTA, { count: "exact" });
+  if (desde) consulta = consulta.gte("fecha", desde);
+  if (hasta) consulta = consulta.lte("fecha", `${hasta}T23:59:59`);
+  if (estado) consulta = consulta.eq("estado", estado);
+
+  if (qSerie) {
+    const patron = qSerie.replace(/[\\%_(),.]/g, "\\$&");
+    consulta = consulta.ilike("serie_correlativo", `%${patron}%`);
+  }
+  if (qCliente) {
+    const patron = qCliente.replace(/[\\%_(),.]/g, "\\$&");
+    consulta = consulta.or(`cliente_documento.ilike.%${patron}%,cliente_nombre.ilike.%${patron}%`);
+  }
+
+  const inicio = (pagina - 1) * limite;
+  const res = await consulta.order("fecha", { ascending: false }).range(inicio, inicio + limite - 1);
+  return {
+    data: check(res, "venta").map((fila) => normalizarVenta(fila as unknown as Record<string, unknown>)),
+    total: res.count ?? 0,
+  };
+}
+
+export async function getVenta(id: number): Promise<VentaConDetalle | null> {
+  if (!supabaseConfigurado) return null;
+  const supabase = await createClient();
+  const cabecera = await supabase.from("venta").select("*").eq("id_venta", id).maybeSingle();
+  if (cabecera.error) throw new Error(cabecera.error.message);
+  if (!cabecera.data) return null;
+
+  let consulta = supabase
+    .from("detalle_venta")
+    .select("id_detalle_venta, id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal, estado, producto(nombre, marca, capacidad)")
+    .eq("id_venta", id)
+    .order("id_detalle_venta");
+  if (cabecera.data.estado === "activo") consulta = consulta.eq("estado", "activo");
+  const detalles = await consulta;
+  if (detalles.error) throw new Error(detalles.error.message);
+
+  const items = (detalles.data ?? []).map((fila) => {
+    const producto = unico((fila as unknown as { producto?: RelacionSimple<{ nombre: string }> }).producto);
+    const item = fila as unknown as Record<string, unknown>;
+    return {
+      id_detalle_venta: Number(item.id_detalle_venta),
+      id_venta: Number(item.id_venta),
+      id_producto: Number(item.id_producto),
+      cantidad: Number(item.cantidad),
+      precio_unitario: Number(item.precio_unitario),
+      descuento_pct: Number(item.descuento_pct),
+      subtotal: Number(item.subtotal),
+      estado: item.estado as "activo" | "anulado",
+      nombre_producto: producto?.nombre ?? "—",
+    } satisfies DetalleVenta;
+  });
+
+  return {
+    ...normalizarVenta(cabecera.data as Record<string, unknown>),
+    items,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Movimientos
 // ---------------------------------------------------------------------------
 
@@ -249,12 +405,20 @@ export async function getMovimientos(limite = 25): Promise<{ total: number; fila
   const supabase = await createClient();
   const res = await supabase
     .from("movimiento_inventario")
-    .select("id_movimiento, id_producto, id_usuario, tipo, cantidad, fecha, motivo, observaciones", {
+    .select("id_movimiento, id_producto, id_usuario, tipo, cantidad, fecha, motivo, observaciones, id_entrada, id_venta", {
       count: "exact",
     })
     .order("fecha", { ascending: false })
     .limit(limite);
-  return { total: res.count ?? 0, filas: check(res, "movimiento_inventario") as MovimientoInventario[] };
+  if (res.error && res.error.message.includes("id_venta")) {
+    const fallback = await supabase
+      .from("movimiento_inventario")
+      .select("id_movimiento, id_producto, id_usuario, tipo, cantidad, fecha, motivo, observaciones", { count: "exact" })
+      .order("fecha", { ascending: false })
+      .limit(limite);
+    return { total: fallback.count ?? 0, filas: check<MovimientoInventario[]>(fallback, "movimiento_inventario") };
+  }
+  return { total: res.count ?? 0, filas: check<MovimientoInventario[]>(res, "movimiento_inventario") };
 }
 
 // ---------------------------------------------------------------------------
