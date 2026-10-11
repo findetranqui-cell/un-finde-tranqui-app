@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
 import { getMovimientos, getProductos } from "@/lib/data";
 import { formatFecha } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StatusPill } from "@/components/ui/status-pill";
 
@@ -19,12 +17,6 @@ export default async function MovimientosPage() {
       <PageHeader
         title="Movimientos de inventario"
         subtitle={`Últimos ${recientes.length} de ${total} movimientos registrados`}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <LinkButton href="/entradas/nueva">Registrar compra</LinkButton>
-            <LinkButton href="/movimientos/nuevo" variant="secondary"><Plus className="size-4" /> Registrar salida</LinkButton>
-          </div>
-        }
       />
       <Card className="overflow-x-auto">
         <table className="w-full text-sm">

@@ -56,6 +56,9 @@ type FilaProducto = Omit<ProductoConCategoria, "categoria" | "precio_venta"> & {
   precio_venta: number | string; // numeric llega como string desde PostgREST en algunos casos
   isc_pct?: number | string;
   categoria: RelacionSimple<{ nombre: string }>;
+  producto_proveedor?: Array<{
+    proveedor: RelacionSimple<{ nombre: string }>;
+  }>;
 };
 
 function unico<T>(relacion: RelacionSimple<T> | undefined): T | null {
@@ -64,7 +67,16 @@ function unico<T>(relacion: RelacionSimple<T> | undefined): T | null {
 }
 
 function normalizarProducto(p: FilaProducto): ProductoConCategoria {
-  return { ...p, precio_venta: Number(p.precio_venta), isc_pct: Number(p.isc_pct ?? 0), categoria: unico(p.categoria)?.nombre ?? "—" };
+  const proveedores = (p.producto_proveedor ?? [])
+    .map((relacion) => unico(relacion.proveedor)?.nombre)
+    .filter((nombre): nombre is string => Boolean(nombre));
+  return {
+    ...p,
+    precio_venta: Number(p.precio_venta),
+    isc_pct: Number(p.isc_pct ?? 0),
+    categoria: unico(p.categoria)?.nombre ?? "—",
+    proveedor: proveedores.join(", ") || "—",
+  };
 }
 
 function mockConCategoria(): ProductoConCategoria[] {
@@ -78,6 +90,10 @@ const COLUMNAS_PRODUCTO =
   "id_producto, id_categoria, nombre, marca, capacidad, anada, stock_actual, stock_minimo, precio_venta, isc_pct, estado, categoria(nombre)";
 const COLUMNAS_PRODUCTO_BASE =
   "id_producto, id_categoria, nombre, marca, capacidad, anada, stock_actual, stock_minimo, precio_venta, estado, categoria(nombre)";
+const COLUMNAS_PRODUCTO_LISTA =
+  `${COLUMNAS_PRODUCTO}, producto_proveedor(proveedor(nombre))`;
+const COLUMNAS_PRODUCTO_LISTA_BASE =
+  `${COLUMNAS_PRODUCTO_BASE}, producto_proveedor(proveedor(nombre))`;
 
 function faltaColumnaIsc(res: { error: { code?: string; message: string } | null }) {
   return Boolean(res.error && (res.error.code === "PGRST204" || res.error.message.includes("isc_pct")));
@@ -90,9 +106,9 @@ function faltaColumnaIsc(res: { error: { code?: string; message: string } | null
 export async function getProductos(): Promise<ProductoConCategoria[]> {
   if (!supabaseConfigurado) return mockConCategoria();
   const supabase = await createClient();
-  const res = await supabase.from("producto").select(COLUMNAS_PRODUCTO).order("id_producto");
+  const res = await supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA).order("id_producto");
   if (faltaColumnaIsc(res)) {
-    const fallback = await supabase.from("producto").select(COLUMNAS_PRODUCTO_BASE).order("id_producto");
+    const fallback = await supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA_BASE).order("id_producto");
     return check<FilaProducto[]>(fallback as unknown as Respuesta<FilaProducto[]>, "producto")
       .map((p) => normalizarProducto(p));
   }
@@ -140,7 +156,7 @@ export async function getProductosPaginados({
 
   const supabase = await createClient();
   const patron = termino ? termino.replace(/[\\%_(),.]/g, "\\$&") : "";
-  let consulta = supabase.from("producto").select(COLUMNAS_PRODUCTO, { count: "exact" });
+  let consulta = supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA, { count: "exact" });
   if (termino) {
     // Escapa caracteres que tienen significado en patrones PostgREST.
     consulta = consulta.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
@@ -151,7 +167,7 @@ export async function getProductosPaginados({
   const inicio = (pagina - 1) * limite;
   const res = await consulta.order("id_producto").range(inicio, inicio + limite - 1);
   if (faltaColumnaIsc(res)) {
-    let base = supabase.from("producto").select(COLUMNAS_PRODUCTO_BASE, { count: "exact" });
+    let base = supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA_BASE, { count: "exact" });
     if (termino) base = base.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
     if (idCategoria) base = base.eq("id_categoria", idCategoria);
     if (estado) base = base.eq("estado", estado);
@@ -189,7 +205,7 @@ export async function getProducto(id: number) {
       .maybeSingle();
     if (fallback.error) check(fallback, "producto");
     if (!fallback.data) return null;
-    const fila = fallback.data as unknown as FilaProducto & {
+    const fila = fallback.data as unknown as Omit<FilaProducto, "producto_proveedor"> & {
       producto_proveedor: {
         id_proveedor: number;
         precio_compra: number | string;
@@ -207,7 +223,7 @@ export async function getProducto(id: number) {
   }
   if (res.error) check(res, "producto");
   if (!res.data) return null;
-  const fila = res.data as unknown as FilaProducto & {
+  const fila = res.data as unknown as Omit<FilaProducto, "producto_proveedor"> & {
     producto_proveedor: {
       id_proveedor: number;
       precio_compra: number | string;

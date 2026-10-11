@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
 import { getCategorias, getProductos } from "@/lib/data";
 import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
 import { CategoriasTable } from "@/components/categorias/categorias-table";
+import { NuevaCategoriaModal } from "@/components/categorias/nueva-categoria-modal";
 
 export const metadata: Metadata = { title: "Categorías" };
 
@@ -22,9 +21,7 @@ export default async function CategoriasPage() {
         title="Categorías"
         subtitle={`${categorias.length} categorías registradas · ${activas} activas`}
         action={
-          <LinkButton href="/categorias/nuevo">
-            <Plus className="size-4" /> Nueva categoría
-          </LinkButton>
+          <NuevaCategoriaModal />
         }
       />
       <CategoriasTable categorias={filas} />

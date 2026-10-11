@@ -58,6 +58,8 @@ export interface Producto {
 /** Producto con el nombre de su categoría (lo que devolvería un JOIN). */
 export interface ProductoConCategoria extends Producto {
   categoria: string;
+  /** Proveedor(es) asociados al catálogo, mostrado en la lista de productos. */
+  proveedor?: string;
 }
 
 export interface ProductoProveedor {

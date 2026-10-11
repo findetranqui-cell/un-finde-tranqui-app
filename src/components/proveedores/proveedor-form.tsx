@@ -23,9 +23,13 @@ const VACIO: ProveedorInput = {
 export function ProveedorForm({
   proveedor,
   idProveedor,
+  onGuardado,
+  onCancel,
 }: {
   proveedor?: ProveedorInput;
   idProveedor?: number;
+  onGuardado?: () => void;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const editando = idProveedor !== undefined;
@@ -53,7 +57,8 @@ export function ProveedorForm({
         return;
       }
       toast.success(json.mensaje ?? "Proveedor guardado");
-      router.push("/proveedores");
+      if (onGuardado) onGuardado();
+      else router.push("/proveedores");
       router.refresh();
     } catch {
       toast.error("No se pudo conectar con el servidor");
@@ -68,7 +73,7 @@ export function ProveedorForm({
             <Field label="Nombre o razón social" htmlFor="nombre" required error={errors.nombre?.message}>
               <Input id="nombre" placeholder="Ej: Distribuidora Don José" aria-invalid={!!errors.nombre} {...register("nombre")} />
             </Field>
-            <Field label="RUC" htmlFor="ruc" error={errors.ruc?.message} hint="Opcional; 11 dígitos">
+            <Field label="RUC" htmlFor="ruc" required error={errors.ruc?.message} hint="Obligatorio; 11 dígitos">
               <Input id="ruc" inputMode="numeric" maxLength={11} placeholder="Ej: 20481234567" className="font-mono" aria-invalid={!!errors.ruc} {...register("ruc")} />
             </Field>
             <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
@@ -82,10 +87,10 @@ export function ProveedorForm({
 
         <FormSection title="Datos de contacto">
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Persona de contacto" htmlFor="contacto" error={errors.contacto?.message} hint="Opcional">
+            <Field label="Persona de contacto" htmlFor="contacto" required error={errors.contacto?.message} hint="Obligatorio">
               <Input id="contacto" placeholder="Ej: José Pérez" aria-invalid={!!errors.contacto} {...register("contacto")} />
             </Field>
-            <Field label="Teléfono" htmlFor="telefono" error={errors.telefono?.message} hint="Opcional">
+            <Field label="Teléfono" htmlFor="telefono" required error={errors.telefono?.message} hint="Obligatorio">
               <Input
                 id="telefono"
                 type="tel"
@@ -96,7 +101,7 @@ export function ProveedorForm({
                 {...register("telefono")}
               />
             </Field>
-            <Field label="Correo electrónico" htmlFor="email" error={errors.email?.message} hint="Opcional">
+            <Field label="Correo electrónico" htmlFor="email" required error={errors.email?.message} hint="Obligatorio">
               <Input
                 id="email"
                 type="email"
@@ -113,7 +118,11 @@ export function ProveedorForm({
         </FormSection>
 
         <div className="flex justify-end gap-3 border-t border-border pt-6">
-          <LinkButton href="/proveedores" variant="secondary">Cancelar</LinkButton>
+          {onCancel ? (
+            <Button variant="secondary" type="button" onClick={onCancel}>Cancelar</Button>
+          ) : (
+            <LinkButton href="/proveedores" variant="secondary">Cancelar</LinkButton>
+          )}
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar proveedor"}
           </Button>

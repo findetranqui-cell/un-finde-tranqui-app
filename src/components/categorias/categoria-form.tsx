@@ -19,9 +19,13 @@ const VACIO: CategoriaFormInput = {
 export function CategoriaForm({
   categoria,
   idCategoria,
+  onGuardado,
+  onCancel,
 }: {
   categoria?: CategoriaInput;
   idCategoria?: number;
+  onGuardado?: () => void;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const editando = idCategoria !== undefined;
@@ -49,7 +53,8 @@ export function CategoriaForm({
         return;
       }
       toast.success(json.mensaje ?? "Categoría guardada");
-      router.push("/categorias");
+      if (onGuardado) onGuardado();
+      else router.push("/categorias");
       router.refresh();
     } catch {
       toast.error("No se pudo conectar con el servidor");
@@ -84,7 +89,11 @@ export function CategoriaForm({
         </FormSection>
 
         <div className="flex justify-end gap-3 border-t border-border pt-6">
-          <LinkButton href="/categorias" variant="secondary">Cancelar</LinkButton>
+          {onCancel ? (
+            <Button variant="secondary" type="button" onClick={onCancel}>Cancelar</Button>
+          ) : (
+            <LinkButton href="/categorias" variant="secondary">Cancelar</LinkButton>
+          )}
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar categoría"}
           </Button>

@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown, Download, Search } from "lucide-react";
-import type { Categoria, ProductoConCategoria } from "@/lib/types";
+import type { Categoria, ProductoConCategoria, Proveedor } from "@/lib/types";
 import { cn, formatSoles, nivelStock } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
@@ -11,19 +10,22 @@ import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { StatusPill } from "@/components/ui/status-pill";
 import { toast } from "sonner";
+import { EditarProductoModal } from "./editar-producto-modal";
 
 const POR_PAGINA = 8;
 
-type Columna = "id_producto" | "nombre" | "marca" | "categoria" | "stock_actual" | "precio_venta";
+type Columna = "id_producto" | "nombre" | "marca" | "categoria" | "proveedor" | "stock_actual" | "precio_venta";
 
 export function ProductosTable({
   productos,
   totalInicial,
   categorias,
+  proveedores,
 }: {
   productos: ProductoConCategoria[];
   totalInicial: number;
   categorias: Categoria[];
+  proveedores: Proveedor[];
 }) {
   const [productosPagina, setProductosPagina] = useState(productos);
   const [total, setTotal] = useState(totalInicial);
@@ -34,6 +36,7 @@ export function ProductosTable({
   const [pagina, setPagina] = useState(1);
   const [recarga, setRecarga] = useState(0);
   const [cargando, setCargando] = useState(false);
+  const [idProductoEditando, setIdProductoEditando] = useState<number | null>(null);
 
   // UT-57: los filtros y la página se resuelven en GET /api/productos.
   useEffect(() => {
@@ -86,9 +89,9 @@ export function ProductosTable({
   function exportarCSV() {
     // Versión simple. En el Sprint de reportes (UT-43) se reemplaza por SheetJS / jsPDF.
     const filas = [
-      ["ID", "Producto", "Marca", "Capacidad", "Categoría", "Stock", "Mínimo", "P. venta", "Estado"],
+      ["ID", "Producto", "Marca", "Capacidad", "Categoría", "Proveedor", "Stock", "Mínimo", "P. venta", "Estado"],
       ...ordenados.map((p) => [
-        p.id_producto, p.nombre, p.marca, p.capacidad, p.categoria,
+        p.id_producto, p.nombre, p.marca, p.capacidad, p.categoria, p.proveedor ?? "—",
         p.stock_actual, p.stock_minimo, p.precio_venta.toFixed(2), p.estado,
       ]),
     ];
@@ -183,6 +186,7 @@ export function ProductosTable({
               {encabezado("marca", "Marca")}
               <th className="px-4 py-3 font-medium uppercase">Capacidad</th>
               {encabezado("categoria", "Categoría")}
+              {encabezado("proveedor", "Proveedor")}
               {encabezado("stock_actual", "Stock / Mín", true)}
               {encabezado("precio_venta", "P. venta", true)}
               <th className="px-4 py-3 font-medium uppercase">Estado</th>
@@ -192,7 +196,7 @@ export function ProductosTable({
           <tbody className="divide-y divide-border">
             {ordenados.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-4 py-10 text-center text-muted">
+                <td colSpan={10} className="px-4 py-10 text-center text-muted">
                   No se encontraron productos con esos filtros.
                 </td>
               </tr>
@@ -208,6 +212,7 @@ export function ProductosTable({
                   <td className="px-4 py-3">
                     <StatusPill tone="info">{p.categoria}</StatusPill>
                   </td>
+                  <td className="px-4 py-3 text-muted">{p.proveedor ?? "—"}</td>
                   <td
                     className={cn(
                       "px-4 py-3 text-right font-mono",
@@ -221,12 +226,13 @@ export function ProductosTable({
                   <td className="px-4 py-3 text-right font-mono">{formatSoles(p.precio_venta)}</td>
                   <td className="px-4 py-3"><EstadoPill estado={p.estado} /></td>
                   <td className="px-4 py-3 text-right">
-                    <Link
-                      href={`/productos/${p.id_producto}/editar`}
+                    <button
+                      type="button"
+                      onClick={() => setIdProductoEditando(p.id_producto)}
                       className="text-brand hover:text-brand-hover hover:underline"
                     >
                       Editar
-                    </Link>
+                    </button>
                     <button
                       type="button"
                       onClick={() => void cambiarEstado(p)}
@@ -272,6 +278,16 @@ export function ProductosTable({
           </Button>
         </div>
       </div>
+      <EditarProductoModal
+        idProducto={idProductoEditando}
+        categorias={categorias}
+        proveedores={proveedores}
+        onClose={() => setIdProductoEditando(null)}
+        onGuardado={() => {
+          setIdProductoEditando(null);
+          setRecarga((valor) => valor + 1);
+        }}
+      />
     </Card>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
+import { EditarCategoriaModal } from "./editar-categoria-modal";
 
 const POR_PAGINA = 8;
 
@@ -24,6 +24,7 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: "id_categoria", asc: true });
   const [pagina, setPagina] = useState(1);
   const [procesando, setProcesando] = useState<number | null>(null);
+  const [idCategoriaEditando, setIdCategoriaEditando] = useState<number | null>(null);
 
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -150,12 +151,13 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
                 <td className="px-4 py-3 text-right font-mono">{c.productos}</td>
                 <td className="px-4 py-3"><EstadoPill estado={c.estado} /></td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <Link
-                    href={`/categorias/${c.id_categoria}/editar`}
+                  <button
+                    type="button"
+                    onClick={() => setIdCategoriaEditando(c.id_categoria)}
                     className="text-brand hover:text-brand-hover hover:underline"
                   >
                     Editar
-                  </Link>
+                  </button>
                   <span className="mx-2 text-border">|</span>
                   <button
                     onClick={() => cambiarEstado(c)}
@@ -202,6 +204,14 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
           </Button>
         </div>
       </div>
+      <EditarCategoriaModal
+        idCategoria={idCategoriaEditando}
+        onClose={() => setIdCategoriaEditando(null)}
+        onGuardado={() => {
+          setIdCategoriaEditando(null);
+          router.refresh();
+        }}
+      />
     </Card>
   );
 }

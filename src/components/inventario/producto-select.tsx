@@ -21,10 +21,14 @@ export const ProductoSelect = forwardRef<
   React.SelectHTMLAttributes<HTMLSelectElement> & {
     productos: ProductoOpcion[];
     soloConStock?: boolean;
+    /** Permite conservar en edición las líneas seleccionadas aunque hayan quedado en cero. */
+    incluirSinStock?: number[];
     mostrarStock?: boolean;
   }
->(function ProductoSelect({ productos, soloConStock = false, mostrarStock = true, ...props }, ref) {
-  const opciones = soloConStock ? productos.filter((p) => p.stock_actual > 0) : productos;
+>(function ProductoSelect({ productos, soloConStock = false, incluirSinStock = [], mostrarStock = true, ...props }, ref) {
+  const opciones = soloConStock
+    ? productos.filter((p) => p.stock_actual > 0 || incluirSinStock.includes(p.id_producto))
+    : productos;
   return (
     <Select ref={ref} {...props}>
       <option value={0}>Selecciona un producto…</option>

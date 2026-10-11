@@ -81,15 +81,15 @@ function errorBD(e: { message: string; code?: string }): Resultado<never> {
   return { ok: false, status: 500, error: e.message };
 }
 
-/** Los campos opcionales vacíos se guardan como NULL. */
+/** Solo la dirección es opcional; los demás datos llegan completos tras validar. */
 function aFila(input: ProveedorInput) {
   return {
     nombre: input.nombre,
-    ruc: input.ruc || null,
+    ruc: input.ruc,
     direccion: input.direccion || null,
-    contacto: input.contacto || null,
-    telefono: input.telefono || null,
-    email: input.email || null,
+    contacto: input.contacto,
+    telefono: input.telefono,
+    email: input.email,
     estado: input.estado,
   };
 }

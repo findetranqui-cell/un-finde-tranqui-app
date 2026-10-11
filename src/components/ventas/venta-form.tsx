@@ -50,10 +50,16 @@ function calcularTotales(items: VentaInput["items"], productos: ProductoOpcionVe
     const precio = Number(it.precio_unitario) || 0;
     const cantidad = Number(it.cantidad) || 0;
     const descuento = Number(it.descuento_pct) || 0;
-    const base = Math.round(precio * cantidad * (1 - descuento / 100) * 100) / 100;
+    // El precio de venta del catálogo es el precio final, con impuestos incluidos.
+    // Se separan los impuestos para el comprobante sin volver a sumarlos al total.
+    const totalLinea = Math.round(precio * cantidad * (1 - descuento / 100) * 100) / 100;
+    const tasaIsc = (prod?.isc_pct ?? 0) / 100;
+    const base = Math.round((totalLinea / (1 + 0.18 + tasaIsc)) * 100) / 100;
+    const iscLinea = Math.round(base * tasaIsc * 100) / 100;
+    const igvLinea = Math.round((totalLinea - base - iscLinea) * 100) / 100;
     subtotal += base;
-    igv += Math.round(base * 0.18 * 100) / 100;
-    isc += Math.round(base * ((prod?.isc_pct ?? 0) / 100) * 100) / 100;
+    igv += igvLinea;
+    isc += iscLinea;
   }
   return {
     subtotal: Math.round(subtotal * 100) / 100,
@@ -79,6 +85,7 @@ export function VentaForm({
 }) {
   const router = useRouter();
   const editando = venta !== undefined;
+  const soloObservacion = editando && !readOnly;
 
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -87,8 +94,8 @@ export function VentaForm({
      Se memoiza para no recrear el resolver en cada render.
      Ver `crearVentaSchema` para el por qué de esta factory. */
   const resolver = useMemo(
-    () => zodResolver(crearVentaSchema(productos)),
-    [productos],
+    () => zodResolver(crearVentaSchema(productos, !soloObservacion)),
+    [productos, soloObservacion],
   );
 
   const {
@@ -244,7 +251,7 @@ export function VentaForm({
             <Field label="Tipo de documento" htmlFor="tipo_doc_cliente" error={errors.tipo_doc_cliente?.message}>
               <Select
                 id="tipo_doc_cliente"
-                disabled={readOnly}
+                disabled={readOnly || soloObservacion}
                 {...register("tipo_doc_cliente", { onChange: onTipoDocChange })}
               >
                 <option value="" disabled={superaUmbral}>
@@ -268,7 +275,7 @@ export function VentaForm({
             >
               <Input
                 id="cliente_documento"
-                disabled={readOnly || !tipoDoc}
+                disabled={readOnly || soloObservacion || !tipoDoc}
                 maxLength={tipoDoc === "RUC" ? 11 : 8}
                 inputMode="numeric"
                 autoComplete="off"
@@ -277,7 +284,7 @@ export function VentaForm({
               />
             </Field>
             <Field label="Forma de pago" htmlFor="forma_pago" required error={errors.forma_pago?.message}>
-              <Select id="forma_pago" disabled={readOnly} {...register("forma_pago")}>
+              <Select id="forma_pago" disabled={readOnly || soloObservacion} {...register("forma_pago")}>
                 <option value="efectivo">Efectivo</option>
                 <option value="tarjeta">Tarjeta</option>
                 <option value="yape_plin">Yape / Plin</option>
@@ -303,7 +310,7 @@ export function VentaForm({
           >
             <Input
               id="cliente_nombre"
-              disabled={readOnly}
+              disabled={readOnly || soloObservacion}
               maxLength={200}
               autoComplete="off"
               aria-invalid={!!errors.cliente_nombre}
@@ -336,8 +343,9 @@ export function VentaForm({
                     id={`prod-${i}`}
                     productos={productos}
                     soloConStock
+                    incluirSinStock={soloObservacion ? [idProducto] : undefined}
                     mostrarStock={false}
-                    disabled={readOnly}
+                    disabled={readOnly || soloObservacion}
                     aria-invalid={!!err?.id_producto}
                     {...register(`items.${i}.id_producto`, {
                       ...num,
@@ -370,7 +378,7 @@ export function VentaForm({
                     type="number"
                     min={1}
                     max={prod?.stock_actual || undefined}
-                    disabled={readOnly}
+                    disabled={readOnly || soloObservacion}
                     className="font-mono"
                     aria-invalid={!!err?.cantidad}
                     {...register(`items.${i}.cantidad`, num)}
@@ -384,6 +392,7 @@ export function VentaForm({
                     min={0}
                     step={0.01}
                     readOnly
+                    disabled={soloObservacion}
                     aria-readonly
                     tabIndex={-1}
                     className="font-mono"
@@ -399,13 +408,13 @@ export function VentaForm({
                     min={0}
                     max={100}
                     step={0.01}
-                    disabled={readOnly}
+                    disabled={readOnly || soloObservacion}
                     className="font-mono"
                     {...register(`items.${i}.descuento_pct`, num)}
                   />
                 </Field>
 
-                {!readOnly && (
+                {!readOnly && !soloObservacion && (
                   <Button
                     variant="secondary"
                     className="mt-6 px-3"
@@ -420,7 +429,7 @@ export function VentaForm({
             );
           })}
 
-          {!readOnly && (
+          {!readOnly && !soloObservacion && (
             <Button variant="secondary" onClick={() => append(filaVacia())}>
               <Plus className="size-4" /> Agregar línea
             </Button>
@@ -523,13 +532,13 @@ function ModalConfirmacion({
                 <th className="px-4 py-2 text-right font-medium">Cant.</th>
                 <th className="px-4 py-2 text-right font-medium">Precio</th>
                 <th className="px-4 py-2 text-right font-medium">Desc.</th>
-                <th className="px-4 py-2 text-right font-medium">Subtotal</th>
+                <th className="px-4 py-2 text-right font-medium">Total línea</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {valores.items.map((it, i) => {
                 const prod = productos.find((p) => p.id_producto === Number(it.id_producto));
-                const base = Math.round(Number(it.precio_unitario) * Number(it.cantidad) * (1 - Number(it.descuento_pct) / 100) * 100) / 100;
+                const totalLinea = Math.round(Number(it.precio_unitario) * Number(it.cantidad) * (1 - Number(it.descuento_pct) / 100) * 100) / 100;
                 return (
                   <tr key={i}>
                     <td className="px-4 py-2 font-medium text-slate-900">
@@ -539,7 +548,7 @@ function ModalConfirmacion({
                     <td className="px-4 py-2 text-right font-mono">{it.cantidad}</td>
                     <td className="px-4 py-2 text-right font-mono">{formatSoles(it.precio_unitario)}</td>
                     <td className="px-4 py-2 text-right font-mono">{it.descuento_pct ? `${it.descuento_pct}%` : "—"}</td>
-                    <td className="px-4 py-2 text-right font-mono">{formatSoles(base)}</td>
+                    <td className="px-4 py-2 text-right font-mono">{formatSoles(totalLinea)}</td>
                   </tr>
                 );
               })}
@@ -548,14 +557,13 @@ function ModalConfirmacion({
         </div>
 
         <div className="rounded-md border border-border bg-slate-50 p-4">
-          <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
             <Dato label="Subtotal" valor={formatSoles(totales.subtotal)} mono />
             <Dato label="IGV (18%)" valor={formatSoles(totales.igv)} mono />
-            <Dato label="ISC" valor={formatSoles(totales.isc)} mono />
             <Dato label="Total" valor={formatSoles(totales.total)} mono strong />
           </div>
           <p className="mt-3 text-xs text-muted">
-            El IGV y el ISC ya están incluidos en los precios de venta. Se desglosan aquí para el registro
+            El IGV ya está incluido en los precios de venta. Se desglosa aquí para el registro
             tributario, aunque el comprobante se emita por un canal externo.
           </p>
         </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
+import { EditarProveedorModal } from "./editar-proveedor-modal";
 
 const POR_PAGINA = 8;
 
@@ -24,6 +24,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: "id_proveedor", asc: true });
   const [pagina, setPagina] = useState(1);
   const [procesando, setProcesando] = useState<number | null>(null);
+  const [idProveedorEditando, setIdProveedorEditando] = useState<number | null>(null);
 
   const filtrados = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -167,12 +168,13 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
                 <td className="px-4 py-3 text-right font-mono">{p.productos}</td>
                 <td className="px-4 py-3"><EstadoPill estado={p.estado} /></td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <Link
-                    href={`/proveedores/${p.id_proveedor}/editar`}
+                  <button
+                    type="button"
+                    onClick={() => setIdProveedorEditando(p.id_proveedor)}
                     className="text-brand hover:text-brand-hover hover:underline"
                   >
                     Editar
-                  </Link>
+                  </button>
                   <span className="mx-2 text-border">|</span>
                   <button
                     onClick={() => cambiarEstado(p)}
@@ -219,6 +221,14 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
           </Button>
         </div>
       </div>
+      <EditarProveedorModal
+        idProveedor={idProveedorEditando}
+        onClose={() => setIdProveedorEditando(null)}
+        onGuardado={() => {
+          setIdProveedorEditando(null);
+          router.refresh();
+        }}
+      />
     </Card>
   );
 }

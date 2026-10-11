@@ -176,8 +176,9 @@ export interface ProductoParaStock {
   stock_actual: number;
 }
 
-export function crearVentaSchema(productos: ProductoParaStock[]) {
+export function crearVentaSchema(productos: ProductoParaStock[], validarStock = true) {
   return ventaSchema.superRefine((v, ctx) => {
+    if (!validarStock) return;
     v.items.forEach((item, index) => {
       const producto = productos.find((p) => p.id_producto === Number(item.id_producto));
       if (producto && item.cantidad > producto.stock_actual) {
@@ -233,20 +234,27 @@ export const proveedorSchema = z.object({
   ruc: z
     .string()
     .trim()
+    .min(11, { error: "El RUC es obligatorio y debe tener 11 dígitos" })
     .max(11, requerido("El RUC no puede pasar de 11 dígitos"))
-    .refine((v) => v === "" || /^\d{11}$/.test(v), { error: "El RUC debe tener 11 dígitos" }),
+    .refine((v) => /^\d{11}$/.test(v), { error: "El RUC debe tener 11 dígitos" }),
   direccion: z.string().trim().max(255, requerido("La dirección no puede pasar de 255 caracteres")),
-  contacto: z.string().trim().max(120, requerido("El contacto no puede pasar de 120 caracteres")),
+  contacto: z
+    .string()
+    .trim()
+    .min(2, { error: "La persona de contacto es obligatoria" })
+    .max(120, requerido("El contacto no puede pasar de 120 caracteres")),
   telefono: z
     .string()
     .trim()
+    .min(6, { error: "El teléfono es obligatorio" })
     .max(20, requerido("El teléfono no puede pasar de 20 caracteres"))
-    .refine((v) => v === "" || /^[0-9+()\s-]{6,20}$/.test(v), { error: "Ingresa un teléfono válido" }),
+    .refine((v) => /^[0-9+()\s-]{6,20}$/.test(v), { error: "Ingresa un teléfono válido" }),
   email: z
     .string()
     .trim()
+    .min(1, { error: "El correo electrónico es obligatorio" })
     .max(150, requerido("El correo no puede pasar de 150 caracteres"))
-    .refine((v) => v === "" || z.email().safeParse(v).success, { error: "Ingresa un correo válido" }),
+    .refine((v) => z.email().safeParse(v).success, { error: "Ingresa un correo válido" }),
   estado: z.enum(["activo", "inactivo"]),
 });
 export type ProveedorInput = z.infer<typeof proveedorSchema>;

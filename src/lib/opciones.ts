@@ -14,19 +14,17 @@ export async function getProductoOpciones(): Promise<ProductoOpcion[]> {
   }));
 }
 
-/** Opciones de venta: solo artículos activos con stock disponible. */
+/** Opciones de venta: los productos activos; el selector filtra el stock en altas. */
 export async function getProductoOpcionesVenta(): Promise<ProductoOpcionVenta[]> {
   const productos = await getProductosActivos();
-  return productos
-    .filter((producto) => producto.stock_actual > 0)
-    .map(({ id_producto, nombre, marca, capacidad, stock_actual, stock_minimo, precio_venta, isc_pct }) => ({
-      id_producto,
-      nombre,
-      marca,
-      capacidad,
-      stock_actual,
-      stock_minimo,
-      precio_venta,
-      isc_pct: isc_pct ?? 0,
-    }));
+  return productos.map(({ id_producto, nombre, marca, capacidad, stock_actual, stock_minimo, precio_venta, isc_pct }) => ({
+    id_producto,
+    nombre,
+    marca,
+    capacidad,
+    stock_actual,
+    stock_minimo,
+    precio_venta,
+    isc_pct: isc_pct ?? 0,
+  }));
 }

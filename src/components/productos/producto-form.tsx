@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -25,17 +26,27 @@ const VACIO: ProductoInput = {
   proveedores: [{ id_proveedor: 0, precio_compra: 0 }],
 };
 
+const IGV = 0.18;
+const redondear = (valor: number) => Math.round(valor * 100) / 100;
+
 /** UT-14 (registrar) y UT-16 (modificar): mismo formulario, distinto modo. */
 export function ProductoForm({
   categorias,
   proveedores,
   producto,
   idProducto,
+  soloCamposBasicos = false,
+  onGuardado,
+  onCancel,
 }: {
   categorias: Categoria[];
   proveedores: Proveedor[];
   producto?: ProductoInput;
   idProducto?: number;
+  /** En el modal de edición solo se permite cambiar nombre, precio y stock mínimo. */
+  soloCamposBasicos?: boolean;
+  onGuardado?: () => void;
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const editando = idProducto !== undefined;
@@ -44,6 +55,7 @@ export function ProductoForm({
     register,
     control,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<ProductoInput>({
     resolver: zodResolver(productoSchema),
@@ -52,14 +64,42 @@ export function ProductoForm({
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: "proveedores" });
+  const precioVenta = useWatch({ control, name: "precio_venta" });
+  const [precioProducto, setPrecioProducto] = useState(() =>
+    redondear(Number(producto?.precio_venta ?? 0) / (1 + IGV)),
+  );
+  const precioVentaNumero = Number(precioVenta) || 0;
+  const igv = redondear(precioVentaNumero - precioProducto);
+
+  function cambiarPrecioVenta(event: React.ChangeEvent<HTMLInputElement>) {
+    const valor = Number(event.target.value) || 0;
+    setPrecioProducto(redondear(valor / (1 + IGV)));
+  }
+
+  function cambiarPrecioProducto(event: React.ChangeEvent<HTMLInputElement>) {
+    const valor = Number(event.target.value) || 0;
+    const venta = redondear(valor * (1 + IGV));
+    setPrecioProducto(valor);
+    setValue("precio_venta", venta, { shouldDirty: true, shouldValidate: true });
+  }
 
   // UT-55: el formulario envía los datos al endpoint de UT-54
   async function onSubmit(values: ProductoInput) {
+    // Los controles bloqueados del modal no deben perder sus valores al enviar
+    // (los campos disabled no forman parte del payload nativo del formulario).
+    const valoresEnvio = soloCamposBasicos && producto
+      ? {
+          ...producto,
+          nombre: values.nombre ?? producto.nombre,
+          stock_minimo: values.stock_minimo ?? producto.stock_minimo,
+          precio_venta: values.precio_venta ?? producto.precio_venta,
+        }
+      : values;
     try {
       const res = await fetch(editando ? `/api/productos/${idProducto}` : "/api/productos", {
         method: editando ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(valoresEnvio),
       });
       const json = await res.json().catch(() => ({}));
 
@@ -75,7 +115,8 @@ export function ProductoForm({
       toast.success(
         editando ? "Producto actualizado exitosamente" : "Producto registrado exitosamente",
       );
-      router.push("/productos");
+      if (onGuardado) onGuardado();
+      else router.push("/productos");
       router.refresh();
     } catch {
       toast.error("No se pudo conectar con el servidor");
@@ -93,6 +134,8 @@ export function ProductoForm({
               {/* El selector consume GET /api/categorias?estado=activo */}
               <CategoriaSelect
                 id="id_categoria"
+                disabled={soloCamposBasicos}
+                aria-disabled={soloCamposBasicos}
                 initialCategorias={categorias}
                 aria-invalid={!!errors.id_categoria}
                 {...register("id_categoria", num)}
@@ -102,16 +145,16 @@ export function ProductoForm({
               <Input id="nombre" placeholder="Ej: Cabernet Sauvignon Reserva" aria-invalid={!!errors.nombre} {...register("nombre")} />
             </Field>
             <Field label="Marca" htmlFor="marca" required error={errors.marca?.message}>
-              <Input id="marca" placeholder="Ej: Viña Santa Rita" aria-invalid={!!errors.marca} {...register("marca")} />
+              <Input id="marca" placeholder="Ej: Viña Santa Rita" readOnly={soloCamposBasicos} aria-readonly={soloCamposBasicos} aria-invalid={!!errors.marca} {...register("marca")} />
             </Field>
             <Field label="Capacidad / Presentación" htmlFor="capacidad" required error={errors.capacidad?.message}>
-              <Input id="capacidad" placeholder="Ej: 750 ml" aria-invalid={!!errors.capacidad} {...register("capacidad")} />
+              <Input id="capacidad" placeholder="Ej: 750 ml" readOnly={soloCamposBasicos} aria-readonly={soloCamposBasicos} aria-invalid={!!errors.capacidad} {...register("capacidad")} />
             </Field>
             <Field label="Añada / Año" htmlFor="anada" required error={errors.anada?.message}>
-              <Input id="anada" type="number" inputMode="numeric" placeholder="Ej: 2022" className="font-mono" aria-invalid={!!errors.anada} {...register("anada", num)} />
+              <Input id="anada" type="number" inputMode="numeric" placeholder="Ej: 2022" className="font-mono" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} aria-invalid={!!errors.anada} {...register("anada", num)} />
             </Field>
             <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-              <Select id="estado" {...register("estado")}>
+              <Select id="estado" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} {...register("estado")}>
                 <option value="activo">Activo</option>
                 <option value="inactivo">Inactivo</option>
               </Select>
@@ -149,8 +192,53 @@ export function ProductoForm({
             >
               <Input id="stock_minimo" type="number" min={0} step={1} className="font-mono" aria-invalid={!!errors.stock_minimo} {...register("stock_minimo", num)} />
             </Field>
-            <Field label="Precio de venta (S/)" htmlFor="precio_venta" required error={errors.precio_venta?.message}>
-              <Input id="precio_venta" type="number" min={0} step={0.01} className="font-mono" aria-invalid={!!errors.precio_venta} {...register("precio_venta", num)} />
+            <Field
+              label="Precio del producto (sin IGV)"
+              htmlFor="precio_producto"
+              required
+              hint="Puedes modificarlo; el precio final se calcula automáticamente."
+            >
+              <Input
+                id="precio_producto"
+                type="number"
+                min={0}
+                step={0.01}
+                className="font-mono"
+                value={precioProducto}
+                onChange={cambiarPrecioProducto}
+                aria-label="Precio del producto sin IGV"
+              />
+            </Field>
+            <Field
+              label="IGV (18%)"
+              htmlFor="igv_producto"
+              hint="Se calcula automáticamente y no se puede editar."
+            >
+              <Input
+                id="igv_producto"
+                type="number"
+                className="bg-slate-100 font-mono"
+                value={igv}
+                disabled
+                aria-disabled="true"
+              />
+            </Field>
+            <Field
+              label="Precio de venta (con IGV)"
+              htmlFor="precio_venta"
+              required
+              error={errors.precio_venta?.message}
+              hint="Es el precio final que verá el cliente."
+            >
+              <Input
+                id="precio_venta"
+                type="number"
+                min={0}
+                step={0.01}
+                className="font-mono"
+                aria-invalid={!!errors.precio_venta}
+                {...register("precio_venta", { ...num, onChange: cambiarPrecioVenta })}
+              />
             </Field>
           </div>
         </FormSection>
@@ -170,7 +258,7 @@ export function ProductoForm({
                   required
                   error={err?.id_proveedor?.message}
                 >
-                  <Select id={`prov-${i}`} aria-invalid={!!err?.id_proveedor} {...register(`proveedores.${i}.id_proveedor`, num)}>
+                  <Select id={`prov-${i}`} disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} aria-invalid={!!err?.id_proveedor} {...register(`proveedores.${i}.id_proveedor`, num)}>
                     <option value={0}>Selecciona un proveedor…</option>
                     {proveedores.map((p) => (
                       <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>
@@ -178,26 +266,34 @@ export function ProductoForm({
                   </Select>
                 </Field>
                 <Field label="Precio de compra (S/)" htmlFor={`pc-${i}`} required error={err?.precio_compra?.message}>
-                  <Input id={`pc-${i}`} type="number" min={0} step={0.01} className="font-mono" aria-invalid={!!err?.precio_compra} {...register(`proveedores.${i}.precio_compra`, num)} />
+                  <Input id={`pc-${i}`} type="number" min={0} step={0.01} className="font-mono" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} aria-invalid={!!err?.precio_compra} {...register(`proveedores.${i}.precio_compra`, num)} />
                 </Field>
-                <Button
-                  variant="secondary"
-                  className="mt-6 px-3"
-                  onClick={() => remove(i)}
-                  aria-label={`Quitar proveedor ${i + 1}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
+                {!soloCamposBasicos && (
+                  <Button
+                    variant="secondary"
+                    className="mt-6 px-3"
+                    onClick={() => remove(i)}
+                    aria-label={`Quitar proveedor ${i + 1}`}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                )}
               </div>
             );
           })}
-          <Button variant="secondary" onClick={() => append({ id_proveedor: 0, precio_compra: 0 })}>
-            <Plus className="size-4" /> Asociar otro proveedor
-          </Button>
+          {!soloCamposBasicos && (
+            <Button variant="secondary" onClick={() => append({ id_proveedor: 0, precio_compra: 0 })}>
+              <Plus className="size-4" /> Asociar otro proveedor
+            </Button>
+          )}
         </FormSection>
 
         <div className="flex justify-end gap-3 border-t border-border pt-6">
-          <LinkButton href="/productos" variant="secondary">Cancelar</LinkButton>
+          {onCancel ? (
+            <Button variant="secondary" type="button" onClick={onCancel}>Cancelar</Button>
+          ) : (
+            <LinkButton href="/productos" variant="secondary">Cancelar</LinkButton>
+          )}
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar producto"}
           </Button>

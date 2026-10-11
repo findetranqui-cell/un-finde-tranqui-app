@@ -120,10 +120,9 @@ export function DetalleVentaModal({
           </div>
 
           <div className="rounded-md border border-border bg-slate-50 p-4">
-            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
               <Dato label="Subtotal" valor={formatSoles(venta.subtotal)} mono />
               <Dato label="IGV (18%)" valor={formatSoles(venta.igv)} mono />
-              <Dato label="ISC" valor={formatSoles(venta.isc)} mono />
               <Dato label="Total" valor={formatSoles(venta.total)} mono strong />
             </div>
           </div>

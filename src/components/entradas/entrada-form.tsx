@@ -226,7 +226,8 @@ export function EntradaForm({
           </div>
           <div className="grid gap-4">
             <Field label="Fecha del documento" htmlFor="fecha_documento" required error={errors.fecha_documento?.message}>
-              <Input id="fecha_documento" type="date" max={hoyLocal()} className="font-mono" {...register("fecha_documento")} />
+              <Input id="fecha_documento" type="date" value={VACIO.fecha_documento} disabled className="font-mono" />
+              <input id="fecha-documento-valor" type="hidden" {...register("fecha_documento")} />
             </Field>
           </div>
         </FormSection>

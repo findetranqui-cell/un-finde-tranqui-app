@@ -220,9 +220,11 @@ begin
     if not found then raise exception 'El producto % no existe o está inactivo', v_id_producto; end if;
     if v_stock < v_cantidad then raise exception 'Stock insuficiente (disponible: %, solicitado: %)', v_stock, v_cantidad; end if;
 
-    v_base := round(v_precio * v_cantidad * (1 - v_descuento / 100), 2);
-    v_igv_linea := round(v_base * 0.18, 2);
+    -- precio_venta ya incluye IGV (y, si corresponde, ISC). Separamos ambos
+    -- impuestos sin volver a sumarlos al total cobrado al cliente.
+    v_base := round((v_precio * v_cantidad * (1 - v_descuento / 100)) / (1 + 0.18 + v_isc_pct / 100), 2);
     v_isc_linea := round(v_base * v_isc_pct / 100, 2);
+    v_igv_linea := round((v_precio * v_cantidad * (1 - v_descuento / 100)) - v_base - v_isc_linea, 2);
     v_subtotal := v_subtotal + v_base;
     v_igv := v_igv + v_igv_linea;
     v_isc := v_isc + v_isc_linea;
@@ -255,8 +257,8 @@ begin
     v_id_producto := (v_item->>'id_producto')::integer;
     v_cantidad := (v_item->>'cantidad')::integer;
     v_descuento := coalesce((v_item->>'descuento_pct')::numeric, 0);
-    select precio_venta into v_precio from public.producto where id_producto = v_id_producto;
-    v_base := round(v_precio * v_cantidad * (1 - v_descuento / 100), 2);
+    select precio_venta, coalesce(isc_pct, 0) into v_precio, v_isc_pct from public.producto where id_producto = v_id_producto;
+    v_base := round((v_precio * v_cantidad * (1 - v_descuento / 100)) / (1 + 0.18 + v_isc_pct / 100), 2);
     insert into public.detalle_venta (id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal)
     values (v_id_venta, v_id_producto, v_cantidad, v_precio, v_descuento, v_base);
     insert into public.movimiento_inventario (id_producto, id_usuario, tipo, cantidad, motivo, observaciones, id_venta)
@@ -300,7 +302,9 @@ declare
   v_precio numeric(12,2);
   v_isc_pct numeric(5,2);
   v_stock integer;
-  v_base numeric(12,2);
+   v_base numeric(12,2);
+   v_igv_linea numeric(12,2);
+   v_isc_linea numeric(12,2);
   v_subtotal numeric(12,2) := 0;
   v_igv numeric(12,2) := 0;
   v_isc numeric(12,2) := 0;
@@ -342,10 +346,12 @@ begin
       from public.producto where id_producto = v_id_producto and estado = 'activo' for update;
     if not found then raise exception 'El producto % no existe o está inactivo', v_id_producto; end if;
     if v_stock < v_cantidad then raise exception 'Stock insuficiente (disponible: %, solicitado: %)', v_stock, v_cantidad; end if;
-    v_base := round(v_precio * v_cantidad * (1 - v_descuento / 100), 2);
+    v_base := round((v_precio * v_cantidad * (1 - v_descuento / 100)) / (1 + 0.18 + v_isc_pct / 100), 2);
+    v_isc_linea := round(v_base * v_isc_pct / 100, 2);
+    v_igv_linea := round((v_precio * v_cantidad * (1 - v_descuento / 100)) - v_base - v_isc_linea, 2);
     v_subtotal := v_subtotal + v_base;
-    v_igv := v_igv + round(v_base * 0.18, 2);
-    v_isc := v_isc + round(v_base * v_isc_pct / 100, 2);
+    v_igv := v_igv + v_igv_linea;
+    v_isc := v_isc + v_isc_linea;
   end loop;
   v_total := round(v_subtotal + v_igv + v_isc, 2);
   if v_total > 700 and (v_tipo_doc is null or nullif(trim(coalesce(p_cliente_documento, '')), '') is null or nullif(trim(coalesce(p_cliente_nombre, '')), '') is null) then
@@ -364,8 +370,8 @@ begin
     v_id_producto := (v_item->>'id_producto')::integer;
     v_cantidad := (v_item->>'cantidad')::integer;
     v_descuento := coalesce((v_item->>'descuento_pct')::numeric, 0);
-    select precio_venta into v_precio from public.producto where id_producto = v_id_producto;
-    v_base := round(v_precio * v_cantidad * (1 - v_descuento / 100), 2);
+    select precio_venta, coalesce(isc_pct, 0) into v_precio, v_isc_pct from public.producto where id_producto = v_id_producto;
+    v_base := round((v_precio * v_cantidad * (1 - v_descuento / 100)) / (1 + 0.18 + v_isc_pct / 100), 2);
     insert into public.detalle_venta (id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal)
     values (p_id_venta, v_id_producto, v_cantidad, v_precio, v_descuento, v_base);
     insert into public.movimiento_inventario (id_producto, id_usuario, tipo, cantidad, motivo, observaciones, id_venta)
