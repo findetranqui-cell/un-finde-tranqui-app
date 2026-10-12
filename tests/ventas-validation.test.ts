@@ -38,8 +38,8 @@ describe("validación de ventas", () => {
     });
     expect(resultado.success).toBe(true);
     if (resultado.success) {
-      expect(resultado.data.cliente_documento).toBeNull();
-      expect(resultado.data.cliente_nombre).toBeNull();
+      expect(resultado.data.cliente_documento).toBe("");
+      expect(resultado.data.cliente_nombre).toBe("");
     }
   });
 
