@@ -147,7 +147,8 @@ export const ventaDetalleSchema = z.object({
 export const ventaSchema = z.object({
   // Algunas versiones del formulario enviaban el texto visible de la opción
   // en lugar de su valor vacío. Se acepta como alias y se normaliza a null,
-  // que es la representación que usa la BD para un cliente no identificado.
+  // que es la representación que usa la BD para un cliente no identificado;
+  // también se acepta null cuando el formulario ya hizo esa normalización.
   tipo_doc_cliente: z
     .enum(["DNI", "RUC", "", "Cliente Vario"])
     .nullable()
