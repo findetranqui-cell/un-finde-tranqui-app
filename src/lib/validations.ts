@@ -145,7 +145,13 @@ export const ventaDetalleSchema = z.object({
 });
 
 export const ventaSchema = z.object({
-  tipo_doc_cliente: z.enum(["DNI", "RUC", ""]).default("").transform((v) => v || null),
+  // Algunas versiones del formulario enviaban el texto visible de la opción
+  // en lugar de su valor vacío. Se acepta como alias y se normaliza a null,
+  // que es la representación que usa la BD para un cliente no identificado.
+  tipo_doc_cliente: z
+    .enum(["DNI", "RUC", "", "Cliente Vario"])
+    .default("")
+    .transform((v) => (v === "DNI" || v === "RUC" ? v : null)),
   cliente_documento: textoOpcional(20),
   cliente_nombre: textoOpcional(200),
   forma_pago: z.enum(["efectivo", "tarjeta", "yape_plin", "transferencia"]),
