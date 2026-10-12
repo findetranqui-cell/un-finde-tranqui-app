@@ -23,6 +23,12 @@ describe("validación de ventas", () => {
     if (resultado.success) expect(resultado.data.tipo_doc_cliente).toBeNull();
   });
 
+  it("acepta el valor null que envía el formulario después de normalizar", () => {
+    const resultado = ventaSchema.safeParse({ ...base, tipo_doc_cliente: null });
+    expect(resultado.success).toBe(true);
+    if (resultado.success) expect(resultado.data.tipo_doc_cliente).toBeNull();
+  });
+
   it("valida el dígito verificador del RUC peruano", () => {
     expect(validarRucPeruano("20131312955")).toBeNull();
     expect(validarRucPeruano("20131312954")).toMatch(/verificador/);

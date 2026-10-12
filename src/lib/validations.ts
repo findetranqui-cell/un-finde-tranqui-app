@@ -150,6 +150,7 @@ export const ventaSchema = z.object({
   // que es la representación que usa la BD para un cliente no identificado.
   tipo_doc_cliente: z
     .enum(["DNI", "RUC", "", "Cliente Vario"])
+    .nullable()
     .default("")
     .transform((v) => (v === "DNI" || v === "RUC" ? v : null)),
   cliente_documento: textoOpcional(20),
