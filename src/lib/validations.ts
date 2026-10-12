@@ -123,7 +123,7 @@ export type LoginInput = z.infer<typeof loginSchema>;
 // ---------- Ventas ----------
 
 const textoOpcional = (max: number) =>
-  z.string().trim().max(max).optional().transform((v) => v || null);
+  z.string().trim().max(max).nullable().optional().transform((v) => v || null);
 
 const PESOS_RUC = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2] as const;
 
