@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Ban, Download, Eye, Pencil, Search, X } from "lucide-react";
+import { Ban, Download, Eye, Search, X } from "lucide-react";
 import type { Venta } from "@/lib/types";
+import type { CupoAnulacion } from "@/lib/ventas";
 import { formatFecha, formatSoles, cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,15 @@ function nombreCliente(v: Venta): string {
   return v.cliente_nombre ?? CLIENTE_VARIO;
 }
 
-export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalInicial: number }) {
+export function VentasTable({
+  ventas,
+  totalInicial,
+  cupoInicial,
+}: {
+  ventas: Venta[];
+  totalInicial: number;
+  cupoInicial: CupoAnulacion | null;
+}) {
   const router = useRouter();
 
   /* Las filas viven en estado local porque la tabla se re-consulta vía
@@ -36,6 +44,7 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
      El prop `ventas` solo se usa como valor inicial del primer render. */
   const [filas, setFilas] = useState(ventas);
   const [total, setTotal] = useState(totalInicial);
+  const [cupoAnulacion, setCupoAnulacion] = useState<CupoAnulacion | null>(cupoInicial);
   const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(false);
 
@@ -69,10 +78,16 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
       setCargando(true);
       try {
         const res = await fetch(`/api/ventas?${params}`, { signal: ctrl.signal });
-        const json: { data?: Venta[]; paginacion?: { total?: number }; error?: string } = await res.json();
+        const json: {
+          data?: Venta[];
+          paginacion?: { total?: number };
+          cupo_anulacion?: CupoAnulacion | null;
+          error?: string;
+        } = await res.json();
         if (!res.ok) throw new Error(json.error ?? "No se pudo consultar ventas");
         setFilas(Array.isArray(json.data) ? json.data : []);
         setTotal(json.paginacion?.total ?? 0);
+        setCupoAnulacion(json.cupo_anulacion ?? null);
       } catch (e) {
         if ((e as Error).name !== "AbortError") toast.error((e as Error).message);
       } finally {
@@ -124,6 +139,15 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  const cupoBloqueado = cupoAnulacion !== null && !cupoAnulacion.puede_anular;
+
+  // Anulaciones realmente disponibles: el mínimo entre el cupo del usuario y
+  // el global. Mostrar solo `usuario.restantes` sería engañoso cuando el cupo
+  // global está más ajustado (o viceversa).
+  const restantes = cupoAnulacion
+    ? Math.min(cupoAnulacion.usuario.restantes, cupoAnulacion.global.restantes)
+    : 0;
 
   return (
     <>
@@ -199,6 +223,31 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
           </div>
         </div>
 
+        {/* Resumen del cupo de anulaciones del mes */}
+        {cupoAnulacion && (
+          <div
+            className={cn(
+              "flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-2 text-xs",
+              cupoBloqueado
+                ? "bg-red-50 text-danger"
+                : restantes === 1
+                  ? "bg-amber-50 text-warning"
+                  : "bg-slate-50 text-muted",
+            )}
+          >
+            <span className="font-medium">
+              Cupo de anulaciones · {cupoAnulacion.mes}
+            </span>
+            <span className="font-semibold">
+              {cupoBloqueado
+                ? "Cupo agotado este mes"
+                : restantes === 1
+                  ? "Te queda 1 anulación este mes"
+                  : `Te quedan ${restantes} anulaciones este mes`}
+            </span>
+          </div>
+        )}
+
         <div className="overflow-x-auto" aria-busy={cargando}>
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs tracking-wide text-muted">
@@ -234,7 +283,9 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
                   </td>
                   <td className="px-4 py-3 text-center">
                     {/* Única acción para ventas anuladas: ver el detalle.
-                        Las ventas activas además pueden editarse o anularse. */}
+                        Las ventas activas además pueden anularse. La edición
+                        está prohibida: para corregir, se anula y se registra
+                        una nueva (ver PUT 405 en /api/ventas/[id]). */}
                     <div className="inline-flex flex-nowrap items-center gap-3">
                       <button
                         type="button"
@@ -246,21 +297,13 @@ export function VentasTable({ ventas, totalInicial }: { ventas: Venta[]; totalIn
                       </button>
 
                       {v.estado === "activo" && (
-                        <>
-                          <Link
-                            href={`/ventas/${v.id_venta}/editar`}
-                            className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline"
-                            title="Editar venta"
-                          >
-                            <Pencil className="size-3.5" aria-hidden /> Editar
-                          </Link>
-                          <AnularVentaButton
-                            idVenta={v.id_venta}
-                            documento={v.serie_correlativo ?? `#${v.id_venta}`}
-                            onSuccess={recargar}
-                            icon={<Ban className="size-3.5" aria-hidden />}
-                          />
-                        </>
+                        <AnularVentaButton
+                          idVenta={v.id_venta}
+                          documento={v.serie_correlativo ?? `#${v.id_venta}`}
+                          cupoAnulacion={cupoAnulacion}
+                          onSuccess={recargar}
+                          icon={<Ban className="size-3.5" aria-hidden />}
+                        />
                       )}
                     </div>
                   </td>
