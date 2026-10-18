@@ -7,9 +7,15 @@
 --   * movimiento_inventario registra tanto entradas de compras como salidas.
 --   * ninguna pantalla modifica stock directamente: las RPC son la autoridad.
 --
--- Incluye las reglas que acompañan al módulo de ventas: precio de venta de
--- solo lectura, stock insuficiente, RUC/DNI, umbral SUNAT, edición con reversa,
--- anulación sin borrar y auditoría completa.
+-- La edición de ventas está prohibida: no existe `editar_venta`. Para
+-- corregir, se anula y se registra una nueva. Los triggers `trg_venta_inmutable`
+-- y `trg_detalle_venta_inmutable` bloquean cambios directos desde SQL.
+--
+-- LÍMITE DE ANULACIONES (política interna, no normativa SUNAT):
+--   Por mes de emisión de la venta (zona America/Lima), las anulaciones no
+--   pueden superar el 30 % del total, con un floor de 1 cuando hay al menos
+--   una venta. Se valida por vendedor dueño y globalmente. Nadie (ni admin)
+--   se salta el bloqueo. Ver `estadisticas_anulaciones_mes`.
 -- =============================================================================
 
 do $$ begin
@@ -97,7 +103,9 @@ create index if not exists movimiento_venta_idx on public.movimiento_inventario 
 create index if not exists movimiento_origen_idx on public.movimiento_inventario (id_movimiento_origen);
 
 -- La auditoría de compras ya existía con crear/anular. Ventas también necesita
--- dejar constancia de las ediciones, sin eliminar las filas anteriores.
+-- dejar constancia de las ediciones, sin eliminar las filas anteriores. Como
+-- la edición está prohibida, `editar` ya no se genera, pero se mantiene por
+-- compatibilidad con registros históricos de pruebas en local.
 alter table public.auditoria drop constraint if exists auditoria_accion_check;
 alter table public.auditoria add constraint auditoria_accion_check check (accion in ('crear', 'editar', 'anular'));
 
@@ -138,6 +146,81 @@ begin
   return v_numero;
 end;
 $$;
+
+-- ---------- Estadísticas de anulaciones por mes ----------
+-- Cuenta, para el mes de `p_mes` (o el mes actual en Lima si es null), las
+-- ventas totales y las anuladas, por `p_id_usuario` y globalmente. Calcula
+-- el cupo con floor mínimo de 1 y devuelve si se puede anular una más.
+create or replace function public.estadisticas_anulaciones_mes(
+  p_id_usuario uuid,
+  p_mes        date default null
+)
+returns table (
+  mes               text,
+  total_usuario     bigint,
+  anuladas_usuario  bigint,
+  cupo_usuario      bigint,
+  total_global      bigint,
+  anuladas_global   bigint,
+  cupo_global       bigint,
+  puede_anular      boolean,
+  restantes_usuario integer,
+  restantes_global  integer
+)
+language sql stable security invoker
+set search_path = public
+as $$
+  with base as (
+    select
+      count(*) filter (where v.id_usuario = p_id_usuario) as total_u,
+      count(*) filter (where v.id_usuario = p_id_usuario and v.estado = 'anulado') as anuladas_u,
+      count(*) as total_g,
+      count(*) filter (where v.estado = 'anulado') as anuladas_g,
+      coalesce(
+        to_char(p_mes, 'YYYY-MM'),
+        to_char(now() at time zone 'America/Lima', 'YYYY-MM')
+      ) as mes_txt
+    from public.venta v
+    where to_char(v.fecha_documento, 'YYYY-MM')
+        = coalesce(
+            to_char(p_mes, 'YYYY-MM'),
+            to_char(now() at time zone 'America/Lima', 'YYYY-MM')
+          )
+  ),
+  cupos as (
+    select
+      b.total_u,
+      b.anuladas_u,
+      case when b.total_u = 0 then 0::bigint
+           else greatest(1::bigint, floor(b.total_u * 0.30)::bigint)
+      end as cupo_u,
+      b.total_g,
+      b.anuladas_g,
+      case when b.total_g = 0 then 0::bigint
+           else greatest(1::bigint, floor(b.total_g * 0.30)::bigint)
+      end as cupo_g,
+      b.mes_txt
+    from base b
+  )
+  select
+    c.mes_txt,
+    c.total_u,
+    c.anuladas_u,
+    c.cupo_u,
+    c.total_g,
+    c.anuladas_g,
+    c.cupo_g,
+    -- Sin ventas en el mes no hay nada que limitar: puede anular.
+    (c.total_g = 0)
+      or ((c.anuladas_u + 1 <= c.cupo_u) and (c.anuladas_g + 1 <= c.cupo_g))
+      as puede_anular,
+    greatest(0::bigint, c.cupo_u - c.anuladas_u)::integer as restantes_u,
+    greatest(0::bigint, c.cupo_g - c.anuladas_g)::integer as restantes_g
+  from cupos c;
+$$;
+
+comment on function public.estadisticas_anulaciones_mes(uuid, date) is
+  'Cupo de anulaciones del mes: por usuario y global, con floor mínimo de 1.';
 
 -- ---------- Registrar venta ----------
 create or replace function public.registrar_venta(
@@ -275,117 +358,6 @@ begin
 end;
 $$;
 
--- ---------- Editar venta (reversa + nueva versión) ----------
-create or replace function public.editar_venta(
-  p_id_venta integer,
-  p_tipo_doc_cliente text,
-  p_cliente_documento text,
-  p_cliente_nombre text,
-  p_forma_pago text,
-  p_observacion text,
-  p_ip text,
-  p_estacion text,
-  p_items jsonb
-)
-returns integer
-language plpgsql security definer
-set search_path = public
-as $$
-declare
-  v_usuario uuid := auth.uid();
-  v_estado public.estado_venta;
-  v_tipo_doc public.tipo_doc_cliente;
-  v_item jsonb;
-  v_id_producto integer;
-  v_cantidad integer;
-  v_descuento numeric(5,2);
-  v_precio numeric(12,2);
-  v_isc_pct numeric(5,2);
-  v_stock integer;
-   v_base numeric(12,2);
-   v_igv_linea numeric(12,2);
-   v_isc_linea numeric(12,2);
-  v_subtotal numeric(12,2) := 0;
-  v_igv numeric(12,2) := 0;
-  v_isc numeric(12,2) := 0;
-  v_total numeric(12,2) := 0;
-  m record;
-begin
-  if v_usuario is null or not public.es_administrador() then raise exception 'Solo un administrador activo puede editar ventas'; end if;
-  select estado into v_estado from public.venta where id_venta = p_id_venta for update;
-  if v_estado is null then raise exception 'La venta % no existe', p_id_venta; end if;
-  if v_estado = 'anulado' then raise exception 'No se puede editar una venta anulada'; end if;
-  if p_tipo_doc_cliente is not null and trim(p_tipo_doc_cliente) <> '' then v_tipo_doc := trim(p_tipo_doc_cliente)::public.tipo_doc_cliente; end if;
-  if p_items is null or jsonb_array_length(p_items) = 0 then raise exception 'La venta debe tener al menos un producto'; end if;
-
-  -- Primero se revierte la versión anterior; todas las filas originales quedan
-  -- en la bitácora y ninguna se elimina.
-  for m in
-    select mv.id_movimiento, mv.id_producto, mv.cantidad
-      from public.movimiento_inventario mv
-     where mv.id_venta = p_id_venta and mv.tipo = 'salida'
-       and mv.id_movimiento_origen is null
-       and not exists (select 1 from public.movimiento_inventario r where r.id_movimiento_origen = mv.id_movimiento)
-     order by mv.id_producto
-  loop
-    insert into public.movimiento_inventario
-      (id_producto, id_usuario, tipo, cantidad, motivo, observaciones, id_venta, id_movimiento_origen, motivo_especial)
-    values (m.id_producto, v_usuario, 'entrada', m.cantidad, 'Reversa por edición de venta',
-            format('Venta #%s reeditada', p_id_venta), p_id_venta, m.id_movimiento, 'reversion_edicion');
-    update public.producto set stock_actual = stock_actual + m.cantidad, updated_at = now()
-     where id_producto = m.id_producto;
-    perform public.sincronizar_alerta_stock(m.id_producto);
-  end loop;
-  update public.detalle_venta set estado = 'anulado' where id_venta = p_id_venta and estado = 'activo';
-
-  for v_item in select value from jsonb_array_elements(p_items) order by (value->>'id_producto')::integer loop
-    v_id_producto := (v_item->>'id_producto')::integer;
-    v_cantidad := (v_item->>'cantidad')::integer;
-    v_descuento := coalesce((v_item->>'descuento_pct')::numeric, 0);
-    select stock_actual, precio_venta, coalesce(isc_pct, 0) into v_stock, v_precio, v_isc_pct
-      from public.producto where id_producto = v_id_producto and estado = 'activo' for update;
-    if not found then raise exception 'El producto % no existe o está inactivo', v_id_producto; end if;
-    if v_stock < v_cantidad then raise exception 'Stock insuficiente (disponible: %, solicitado: %)', v_stock, v_cantidad; end if;
-    v_base := round((v_precio * v_cantidad * (1 - v_descuento / 100)) / (1 + 0.18 + v_isc_pct / 100), 2);
-    v_isc_linea := round(v_base * v_isc_pct / 100, 2);
-    v_igv_linea := round((v_precio * v_cantidad * (1 - v_descuento / 100)) - v_base - v_isc_linea, 2);
-    v_subtotal := v_subtotal + v_base;
-    v_igv := v_igv + v_igv_linea;
-    v_isc := v_isc + v_isc_linea;
-  end loop;
-  v_total := round(v_subtotal + v_igv + v_isc, 2);
-  if v_total > 700 and (v_tipo_doc is null or nullif(trim(coalesce(p_cliente_documento, '')), '') is null or nullif(trim(coalesce(p_cliente_nombre, '')), '') is null) then
-    raise exception 'Ventas que superan S/ 700 requieren DNI/RUC y nombre completo del cliente';
-  end if;
-  if v_tipo_doc = 'RUC' and nullif(trim(coalesce(p_cliente_nombre, '')), '') is null then raise exception 'Las ventas con RUC requieren la razón social del cliente'; end if;
-
-  update public.venta set tipo_doc_cliente = v_tipo_doc,
-    cliente_documento = nullif(trim(coalesce(p_cliente_documento, '')), ''),
-    cliente_nombre = nullif(trim(coalesce(p_cliente_nombre, '')), ''),
-    forma_pago = p_forma_pago::public.forma_pago, subtotal = v_subtotal, igv = v_igv, isc = v_isc, total = v_total,
-    observacion = nullif(trim(coalesce(p_observacion, '')), ''), ip_registro = p_ip, estacion = p_estacion, updated_at = now()
-  where id_venta = p_id_venta;
-
-  for v_item in select value from jsonb_array_elements(p_items) loop
-    v_id_producto := (v_item->>'id_producto')::integer;
-    v_cantidad := (v_item->>'cantidad')::integer;
-    v_descuento := coalesce((v_item->>'descuento_pct')::numeric, 0);
-    select precio_venta, coalesce(isc_pct, 0) into v_precio, v_isc_pct from public.producto where id_producto = v_id_producto;
-    v_base := round((v_precio * v_cantidad * (1 - v_descuento / 100)) / (1 + 0.18 + v_isc_pct / 100), 2);
-    insert into public.detalle_venta (id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal)
-    values (p_id_venta, v_id_producto, v_cantidad, v_precio, v_descuento, v_base);
-    insert into public.movimiento_inventario (id_producto, id_usuario, tipo, cantidad, motivo, observaciones, id_venta)
-    values (v_id_producto, v_usuario, 'salida', v_cantidad, 'Venta reeditada', format('Venta #%s reeditada', p_id_venta), p_id_venta);
-    update public.producto set stock_actual = stock_actual - v_cantidad, updated_at = now()
-     where id_producto = v_id_producto;
-    perform public.sincronizar_alerta_stock(v_id_producto);
-  end loop;
-  insert into public.auditoria (tabla, id_registro, accion, id_usuario, detalle)
-  values ('venta', p_id_venta, 'editar', v_usuario, jsonb_build_object('total', v_total));
-  return p_id_venta;
-end;
-$$;
-
 -- ---------- Anular venta sin borrar ----------
 create or replace function public.anular_venta(p_id_venta integer, p_motivo text, p_ip text default null, p_estacion text default null)
 returns integer
@@ -393,15 +365,36 @@ language plpgsql security definer
 set search_path = public
 as $$
 declare
-  v_usuario uuid := auth.uid();
-  v_estado public.estado_venta;
-  m record;
+  v_usuario       uuid := auth.uid();
+  v_estado        public.estado_venta;
+  v_owner         uuid;
+  v_fecha_doc     date;
+  v_stats         record;
+  m               record;
 begin
-  if v_usuario is null or not public.es_administrador() then raise exception 'Solo un administrador activo puede anular ventas'; end if;
-  if p_motivo is null or length(trim(p_motivo)) < 5 then raise exception 'El motivo debe tener al menos 5 caracteres'; end if;
-  select estado into v_estado from public.venta where id_venta = p_id_venta for update;
+  if v_usuario is null or not public.es_administrador() then
+    raise exception 'Solo un administrador activo puede anular ventas';
+  end if;
+  if p_motivo is null or length(trim(p_motivo)) < 5 then
+    raise exception 'El motivo debe tener al menos 5 caracteres';
+  end if;
+
+  select estado, id_usuario, fecha_documento
+    into v_estado, v_owner, v_fecha_doc
+    from public.venta
+   where id_venta = p_id_venta
+   for update;
   if v_estado is null then raise exception 'La venta % no existe', p_id_venta; end if;
   if v_estado = 'anulado' then raise exception 'La venta ya está anulada'; end if;
+
+  -- Límite de anulaciones: se verifica contra el mes de EMISIÓN de la venta,
+  -- por dueño y globalmente. El floor=1 solo aplica cuando total > 0.
+  select * into v_stats from public.estadisticas_anulaciones_mes(v_owner, v_fecha_doc);
+  if not v_stats.puede_anular then
+    raise exception 'Límite de anulaciones del mes alcanzado (vendedor: % de %, global: % de %). No se puede anular esta venta.',
+      v_stats.anuladas_usuario, v_stats.cupo_usuario,
+      v_stats.anuladas_global, v_stats.cupo_global;
+  end if;
 
   for m in
     select mv.id_movimiento, mv.id_producto, mv.cantidad
@@ -428,6 +421,61 @@ begin
 end;
 $$;
 
+-- ---------- Triggers de inmutabilidad ----------
+-- Bloquean cambios directos (por ejemplo, desde el SQL Editor) que salten la
+-- API. La RPC `anular_venta` solo actualiza estado/motivo/fecha/anulación,
+-- que siguen permitidos.
+
+create or replace function public.trg_venta_inmutable_fn()
+returns trigger language plpgsql as $$
+begin
+  if new.id_usuario          is distinct from old.id_usuario
+     or new.fecha            is distinct from old.fecha
+     or new.fecha_documento  is distinct from old.fecha_documento
+     or new.serie            is distinct from old.serie
+     or new.correlativo      is distinct from old.correlativo
+     or new.tipo_doc_cliente is distinct from old.tipo_doc_cliente
+     or new.cliente_documento is distinct from old.cliente_documento
+     or new.cliente_nombre   is distinct from old.cliente_nombre
+     or new.forma_pago       is distinct from old.forma_pago
+     or new.subtotal         is distinct from old.subtotal
+     or new.igv              is distinct from old.igv
+     or new.isc              is distinct from old.isc
+     or new.total            is distinct from old.total
+     or new.observacion      is distinct from old.observacion then
+    raise exception 'Una venta registrada no se puede modificar. Anúlala y registra una nueva.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_venta_inmutable on public.venta;
+create trigger trg_venta_inmutable
+before update on public.venta
+for each row execute function public.trg_venta_inmutable_fn();
+
+create or replace function public.trg_detalle_venta_inmutable_fn()
+returns trigger language plpgsql as $$
+begin
+  if new.id_producto      is distinct from old.id_producto
+     or new.cantidad      is distinct from old.cantidad
+     or new.precio_unitario is distinct from old.precio_unitario
+     or new.descuento_pct is distinct from old.descuento_pct
+     or new.subtotal      is distinct from old.subtotal then
+    raise exception 'Las líneas de una venta no se pueden modificar. Anula la venta y registra una nueva.';
+  end if;
+  if old.estado = 'anulado' and new.estado = 'activo' then
+    raise exception 'Una línea anulada no se puede reactivar.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_detalle_venta_inmutable on public.detalle_venta;
+create trigger trg_detalle_venta_inmutable
+before update on public.detalle_venta
+for each row execute function public.trg_detalle_venta_inmutable_fn();
+
 -- ---------- Seguridad ----------
 alter table public.venta enable row level security;
 alter table public.detalle_venta enable row level security;
@@ -443,11 +491,10 @@ revoke all on public.venta, public.detalle_venta from anon, authenticated;
 grant select on public.venta, public.detalle_venta to authenticated;
 
 revoke execute on function public.siguiente_correlativo_venta(date, text) from public, anon;
+revoke execute on function public.estadisticas_anulaciones_mes(uuid, date) from public, anon;
 revoke execute on function public.registrar_venta(text, text, text, text, text, text, text, text, jsonb) from public, anon;
-revoke execute on function public.editar_venta(integer, text, text, text, text, text, text, text, jsonb) from public, anon;
 revoke execute on function public.anular_venta(integer, text, text, text) from public, anon;
 grant execute on function public.siguiente_correlativo_venta(date, text) to authenticated;
+grant execute on function public.estadisticas_anulaciones_mes(uuid, date) to authenticated;
 grant execute on function public.registrar_venta(text, text, text, text, text, text, text, text, jsonb) to authenticated;
-grant execute on function public.editar_venta(integer, text, text, text, text, text, text, text, jsonb) to authenticated;
 grant execute on function public.anular_venta(integer, text, text, text) to authenticated;
-
