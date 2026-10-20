@@ -16,6 +16,60 @@ const SERVIDORES_DNS = [
 
 type RespuestaDns = { Status: number; Answer?: { type: number; data: string }[] };
 
+type ResultadoCasilla = {
+    estado: "existe" | "no_existe" | "desconocido";
+    temporal?: boolean;
+    sugerencia?: string;
+    detalle?: string;
+};
+
+/** Lee un booleano de Abstract: viene como { value: true } o directamente true. */
+function leerBool(v: unknown): boolean | undefined {
+    if (typeof v === "boolean") return v;
+    if (v && typeof v === "object" && "value" in v) {
+        const valor = (v as { value: unknown }).value;
+        return typeof valor === "boolean" ? valor : undefined;
+    }
+    return undefined;
+}
+
+/**
+ * Pregunta a Abstract (Email Reputation) si la casilla existe (verificación SMTP).
+ * Si no hay clave, se acabó la cuota o el servicio falla, devuelve "desconocido"
+ * y nos quedamos con la revisión de dominio (MX).
+ */
+async function verificarCasilla(email: string): Promise<ResultadoCasilla> {
+    const clave = process.env.ABSTRACT_EMAIL_KEY;
+    if (!clave) return { estado: "desconocido", detalle: "sin ABSTRACT_EMAIL_KEY" };
+
+    try {
+        const url = `https://emailreputation.abstractapi.com/v1/?api_key=${clave}&email=${encodeURIComponent(email)}`;
+        const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+        if (!res.ok) {
+            // 401: clave incorrecta · 422: se acabó la cuota · 429: demasiadas consultas por segundo
+            return { estado: "desconocido", detalle: `Abstract respondió ${res.status}` };
+        }
+        const d = await res.json();
+
+        // Formato v1 ("deliverability") o formato nuevo ("email_deliverability.status")
+        const estado = String(d.deliverability ?? d.email_deliverability?.status ?? "").toUpperCase();
+        const smtp = leerBool(d.is_smtp_valid) ?? leerBool(d.email_deliverability?.is_smtp_valid);
+        if (estado === "" && smtp === false) {
+            return { estado: "no_existe", detalle: "SMTP inválido" };
+        }
+        const temporal = leerBool(d.is_disposable_email) ?? leerBool(d.email_quality?.is_disposable);
+        const sugerencia = (d.autocorrect ?? d.suggested_correction ?? "") || undefined;
+
+        // Solo "UNDELIVERABLE" es un no rotundo; con "UNKNOWN" (p. ej. Gmail bloquea la consulta) dejamos pasar
+        if (estado === "UNDELIVERABLE") {
+            return { estado: "no_existe", temporal, sugerencia, detalle: estado || "SMTP inválido" };
+        }
+        return { estado: estado === "DELIVERABLE" ? "existe" : "desconocido", temporal, sugerencia, detalle: estado };
+    } catch {
+        return { estado: "desconocido", detalle: "Abstract no respondió" };
+    }
+}
+
 async function consultarMx(dominio: string): Promise<RespuestaDns | null> {
     for (const servidor of SERVIDORES_DNS) {
         try {
@@ -34,7 +88,9 @@ async function consultarMx(dominio: string): Promise<RespuestaDns | null> {
 
 /**
  * GET /api/validar-email?email=ventas@empresa.com
- * Verifica que el dominio del correo exista y tenga servidor de correo (MX).
+ * 1) Verifica que el dominio exista y tenga servidor de correo (MX), gratis.
+ * 2) Si el dominio está bien, pregunta a Abstract API si la casilla existe.
+ *    Solo se bloquea cuando Abstract dice claramente que NO existe.
  */
 export async function GET(request: Request) {
     const email = (new URL(request.url).searchParams.get("email") ?? "").trim().toLowerCase();
@@ -79,5 +135,18 @@ export async function GET(request: Request) {
         });
     }
 
-    return NextResponse.json({ valido: true, detalle: servidoresCorreo });
+    const casilla = await verificarCasilla(email);
+    if (casilla.temporal) {
+        return NextResponse.json({ valido: false, motivo: "No se aceptan correos temporales o de prueba" });
+    }
+    if (casilla.estado === "no_existe") {
+        const sugerencia = casilla.sugerencia && casilla.sugerencia !== email ? `. ¿Quisiste decir ${casilla.sugerencia}?` : "";
+        return NextResponse.json({
+            valido: false,
+            motivo: `El correo "${email}" no existe${sugerencia}`,
+            detalle: casilla.detalle,
+        });
+    }
+
+    return NextResponse.json({ valido: true, casilla: casilla.estado, detalle: casilla.detalle ?? servidoresCorreo });
 }

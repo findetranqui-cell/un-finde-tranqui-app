@@ -52,6 +52,10 @@ export function ProveedorForm({
   // --- Autocompletado por RUC (SUNAT) ---
   const [consultandoRuc, setConsultandoRuc] = useState(false);
   const [avisoRuc, setAvisoRuc] = useState<string | null>(null);
+  // true cuando nombre y estado vienen de SUNAT: quedan bloqueados hasta cambiar el RUC
+  const [bloqueadoSunat, setBloqueadoSunat] = useState(false);
+  // Dirección según SUNAT: "fiscal" (bloqueada), "persona_natural" o "sin_direccion" (se completa a mano)
+  const [direccionSunat, setDireccionSunat] = useState<"fiscal" | "persona_natural" | "sin_direccion" | null>(null);
   const ultimoRuc = useRef<string>(proveedor?.ruc ?? "");
 
   async function buscarRuc(ruc: string) {
@@ -69,6 +73,8 @@ export function ProveedorForm({
       const res = await fetch(`/api/ruc?numero=${ruc}`);
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setBloqueadoSunat(false); // sin datos de SUNAT: se completa a mano
+        setDireccionSunat(null);
         toast.warning(json.error ?? "No se encontraron datos para ese RUC");
         return;
       }
@@ -76,12 +82,17 @@ export function ProveedorForm({
       const opciones = { shouldValidate: true, shouldDirty: true };
       setValue("nombre", datos.nombre, opciones);
       if (datos.direccion) setValue("direccion", datos.direccion, opciones);
+      setDireccionSunat(datos.direccion ? "fiscal" : ruc.startsWith("10") ? "persona_natural" : "sin_direccion");
+      setValue("estado", datos.estado === "ACTIVO" ? "activo" : "inactivo", opciones);
+      setBloqueadoSunat(true);
       toast.success("Datos completados desde SUNAT");
 
       if (datos.estado !== "ACTIVO" || datos.condicion !== "HABIDO") {
         setAvisoRuc(`Atención: en SUNAT figura ${datos.estado || "sin estado"} / ${datos.condicion || "sin condición"}`);
       }
     } catch {
+      setBloqueadoSunat(false);
+      setDireccionSunat(null);
       toast.warning("No se pudo consultar SUNAT. Completa los datos a mano.");
     } finally {
       setConsultandoRuc(false);
@@ -90,6 +101,25 @@ export function ProveedorForm({
 
   // --- Verificación de teléfono y correo reales ---
   const cacheEmail = useRef(new Map<string, string | null>());
+  const cacheTelefono = useRef(new Map<string, string | null>());
+
+  /** Revisión local inmediata y luego consulta al servidor (Abstract). Null si es válido. */
+  async function revisarTelefonoReal(telefono: string): Promise<string | null> {
+    const local = revisarTelefono(telefono);
+    if (local) return local;
+    const t = telefono.replace(/\D/g, "");
+    if (!t) return null;
+    if (cacheTelefono.current.has(t)) return cacheTelefono.current.get(t) ?? null;
+    try {
+      const res = await fetch(`/api/validar-telefono?telefono=${encodeURIComponent(t)}`);
+      const json = await res.json();
+      const resultado = json.valido ? null : (json.motivo ?? "El teléfono no es válido");
+      cacheTelefono.current.set(t, resultado);
+      return resultado;
+    } catch {
+      return null; // sin conexión: no bloqueamos
+    }
+  }
 
   /** Devuelve el mensaje de error del correo, o null si es válido. */
   async function revisarEmail(email: string): Promise<string | null> {
@@ -108,8 +138,10 @@ export function ProveedorForm({
   }
 
   async function onSubmit(values: ProveedorInput) {
-    const errorTelefono = revisarTelefono(values.telefono ?? "");
-    const errorEmail = await revisarEmail(values.email ?? "");
+    const [errorTelefono, errorEmail] = await Promise.all([
+      revisarTelefonoReal(values.telefono ?? ""),
+      revisarEmail(values.email ?? ""),
+    ]);
     if (errorTelefono) setError("telefono", { message: errorTelefono }, { shouldFocus: true });
     if (errorEmail) setError("email", { message: errorEmail }, { shouldFocus: !errorTelefono });
     if (errorTelefono || errorEmail) {
@@ -160,17 +192,52 @@ export function ProveedorForm({
                   onChange: (e) => {
                     const soloDigitos = e.target.value.replace(/\D/g, "");
                     if (soloDigitos !== e.target.value) setValue("ruc", soloDigitos);
+                    if (bloqueadoSunat && soloDigitos !== ultimoRuc.current) {
+                      // cambió el RUC: los datos de SUNAT ya no corresponden
+                      setBloqueadoSunat(false);
+                      setAvisoRuc(null);
+                      setDireccionSunat(null);
+                      setValue("nombre", "");
+                      setValue("direccion", "");
+                      setValue("estado", "activo");
+                    }
                     if (soloDigitos.length === 11) buscarRuc(soloDigitos);
                     else ultimoRuc.current = "";
                   },
                 })}
               />
             </Field>
-            <Field label="Nombre o razón social" htmlFor="nombre" required error={errors.nombre?.message}>
-              <Input id="nombre" placeholder="Ej: Distribuidora Don José" aria-invalid={!!errors.nombre} {...register("nombre")} />
+            <Field
+              label="Nombre o razón social"
+              htmlFor="nombre"
+              required
+              error={errors.nombre?.message}
+              hint={bloqueadoSunat ? "Dato de SUNAT; cambia el RUC para modificarlo" : undefined}
+            >
+              <Input
+                id="nombre"
+                placeholder="Ej: Distribuidora Don José"
+                readOnly={bloqueadoSunat}
+                aria-readonly={bloqueadoSunat}
+                aria-invalid={!!errors.nombre}
+                {...register("nombre")}
+              />
             </Field>
-            <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-              <Select id="estado" {...register("estado")}>
+            <Field
+              label="Estado"
+              htmlFor="estado"
+              required
+              error={errors.estado?.message}
+              hint={bloqueadoSunat ? "Según el estado del RUC en SUNAT" : undefined}
+            >
+              <Select
+                id="estado"
+                aria-readonly={bloqueadoSunat}
+                tabIndex={bloqueadoSunat ? -1 : undefined}
+                className={bloqueadoSunat ? "pointer-events-none" : undefined}
+                onKeyDown={(e) => { if (bloqueadoSunat && e.key !== "Tab") e.preventDefault(); }}
+                {...register("estado")}
+              >
                 <option value="activo">Activo</option>
                 <option value="inactivo">Inactivo</option>
               </Select>
@@ -194,15 +261,15 @@ export function ProveedorForm({
                 {...register("telefono", {
                   onBlur: (e) => {
                     const valor = e.target.value;
-                    setTimeout(() => {
-                      const mensaje = revisarTelefono(valor);
+                    setTimeout(async () => {
+                      const mensaje = await revisarTelefonoReal(valor);
                       if (mensaje) setError("telefono", { message: mensaje });
                     }, 0);
                   },
                 })}
               />
             </Field>
-            <Field label="Correo electrónico" htmlFor="email" required error={errors.email?.message} hint="Obligatorio; se verifica que el dominio exista">
+            <Field label="Correo electrónico" htmlFor="email" required error={errors.email?.message} hint="Obligatorio; se verifica que el correo exista">
               <Input
                 id="email"
                 type="email"
@@ -220,8 +287,23 @@ export function ProveedorForm({
                 })}
               />
             </Field>
-            <Field label="Dirección" htmlFor="direccion" error={errors.direccion?.message} hint="Se completa con el RUC; puedes editarla">
-              <Input id="direccion" placeholder="Ej: Av. Los Laureles 145, Lima" aria-invalid={!!errors.direccion} {...register("direccion")} />
+            <Field label="Dirección" htmlFor="direccion" error={errors.direccion?.message} hint={
+                direccionSunat === "fiscal"
+                  ? "Domicilio fiscal según SUNAT; cambia el RUC para modificarlo"
+                  : direccionSunat === "persona_natural"
+                    ? "Es persona natural, no cuenta con domicilio fiscal. Puedes ingresar una dirección de contacto"
+                    : direccionSunat === "sin_direccion"
+                      ? "SUNAT no tiene dirección registrada para este RUC; complétala a mano"
+                      : "Se completa con el RUC"
+              }>
+              <Input
+                id="direccion"
+                placeholder={direccionSunat === "persona_natural" ? "Sin domicilio fiscal (opcional)" : "Ej: Av. Los Laureles 145, Lima"}
+                readOnly={direccionSunat === "fiscal"}
+                aria-readonly={direccionSunat === "fiscal"}
+                aria-invalid={!!errors.direccion}
+                {...register("direccion")}
+              />
             </Field>
           </div>
         </FormSection>
