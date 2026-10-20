@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -19,6 +19,7 @@ import { Alert } from "@/components/ui/alert";
 import { Modal } from "@/components/ui/modal";
 import { cn, formatSoles, formatFecha, nivelStock } from "@/lib/utils";
 import { ProductoSelect, type ProductoOpcionVenta } from "@/components/inventario/producto-select";
+import { rucEsValido, type DatosRuc } from "@/lib/ruc";
 
 /**
  * Art. 8, Numeral 3.10 del Reglamento de Comprobantes de Pago:
@@ -159,8 +160,82 @@ export function VentaForm({
     }
   }, [superaUmbral, tipoDoc, setValue]);
 
+  // --- Autocompletado del cliente por DNI (RENIEC) o RUC (SUNAT) ---
+  const [consultandoDoc, setConsultandoDoc] = useState(false);
+  const [nombreBloqueado, setNombreBloqueado] = useState(false);
+  const [avisoDoc, setAvisoDoc] = useState<string | null>(null);
+  const ultimoDoc = useRef<string>("");
+
+  function liberarNombre(limpiar: boolean) {
+    setNombreBloqueado(false);
+    setAvisoDoc(null);
+    ultimoDoc.current = "";
+    if (limpiar) setValue("cliente_nombre", "", { shouldValidate: false });
+  }
+
+  async function buscarDocumento(tipo: string, numero: string) {
+    const clave = `${tipo}:${numero}`;
+    if (clave === ultimoDoc.current) return; // no repetir la misma consulta
+    ultimoDoc.current = clave;
+    setAvisoDoc(null);
+    if (nombreBloqueado) {
+      // venía de otro documento: se limpia hasta tener la nueva respuesta
+      setNombreBloqueado(false);
+      setValue("cliente_nombre", "", { shouldValidate: false });
+    }
+
+    if (tipo === "RUC" && !rucEsValido(numero)) {
+      setError("cliente_documento", { type: "manual", message: "RUC inválido: revisa los dígitos" });
+      return;
+    }
+
+    setConsultandoDoc(true);
+    try {
+      const url = tipo === "RUC" ? `/api/ruc?numero=${numero}` : `/api/dni?numero=${numero}`;
+      const res = await fetch(url);
+      const json = await res.json().catch(() => ({}));
+      if (ultimoDoc.current !== clave) return; // el usuario ya cambió el documento
+      if (!res.ok) {
+        setNombreBloqueado(false);
+        toast.warning(json.error ?? "No se encontraron datos para ese documento");
+        return;
+      }
+      setValue("cliente_nombre", json.nombre, { shouldValidate: true, shouldDirty: true });
+      setNombreBloqueado(true);
+      toast.success(tipo === "RUC" ? "Datos completados desde SUNAT" : "Datos completados desde RENIEC");
+
+      if (tipo === "RUC") {
+        const datos = json as DatosRuc;
+        if (datos.estado !== "ACTIVO" || datos.condicion !== "HABIDO") {
+          setAvisoDoc(`Atención: en SUNAT figura ${datos.estado || "sin estado"} / ${datos.condicion || "sin condición"}`);
+        }
+      }
+    } catch {
+      setNombreBloqueado(false);
+      toast.warning("No se pudo consultar el documento. Completa el nombre a mano.");
+    } finally {
+      setConsultandoDoc(false);
+    }
+  }
+
+  function onDocumentoChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const soloDigitos = e.target.value.replace(/\D/g, "");
+    if (soloDigitos !== e.target.value) setValue("cliente_documento", soloDigitos);
+    const largo = tipoDoc === "RUC" ? 11 : tipoDoc === "DNI" ? 8 : 0;
+    if (largo && soloDigitos.length === largo) {
+      void buscarDocumento(tipoDoc as string, soloDigitos);
+    } else if (ultimoDoc.current) {
+      // cambió el documento: el nombre anterior ya no corresponde
+      liberarNombre(nombreBloqueado);
+    }
+  }
+
   function onTipoDocChange(e: React.ChangeEvent<HTMLSelectElement>) {
     const nuevo = e.target.value;
+    if (nombreBloqueado || ultimoDoc.current) {
+      liberarNombre(true);
+      setValue("cliente_documento", "", { shouldValidate: false });
+    }
     if (nuevo === "") {
       setValue("cliente_documento", "", { shouldValidate: false });
       setValue("cliente_nombre", "", { shouldValidate: false });
@@ -267,8 +342,10 @@ export function VentaForm({
               required={superaUmbral}
               error={errors.cliente_documento?.message}
               hint={
-                tipoDoc === "DNI" ? "8 dígitos"
-                : tipoDoc === "RUC" ? "11 dígitos (Módulo 11)"
+                consultandoDoc ? (tipoDoc === "RUC" ? "Consultando SUNAT…" : "Consultando RENIEC…")
+                : avisoDoc ? avisoDoc
+                : tipoDoc === "DNI" ? "8 dígitos; completa el nombre solo"
+                : tipoDoc === "RUC" ? "11 dígitos; completa la razón social sola"
                 : superaUmbral ? "Obligatorio: el total supera S/ 700"
                 : "Opcional si no identificas al cliente"
               }
@@ -280,7 +357,7 @@ export function VentaForm({
                 inputMode="numeric"
                 autoComplete="off"
                 aria-invalid={!!errors.cliente_documento}
-                {...register("cliente_documento")}
+                {...register("cliente_documento", { onChange: onDocumentoChange })}
               />
             </Field>
             <Field label="Forma de pago" htmlFor="forma_pago" required error={errors.forma_pago?.message}>
@@ -299,7 +376,11 @@ export function VentaForm({
             required={nombreObligatorio}
             error={errors.cliente_nombre?.message}
             hint={
-              !nombreObligatorio
+              nombreBloqueado
+                ? tipoDoc === "RUC"
+                  ? "Dato de SUNAT; cambia el RUC para modificarlo"
+                  : "Dato de RENIEC; cambia el DNI para modificarlo"
+                : !nombreObligatorio
                 ? "Opcional. Se registra si identificas al cliente."
                 : tipoDoc === "RUC"
                   ? "Obligatorio: SUNAT exige la razón social cuando se consigna RUC."
@@ -311,6 +392,8 @@ export function VentaForm({
             <Input
               id="cliente_nombre"
               disabled={readOnly || soloObservacion}
+              readOnly={nombreBloqueado}
+              aria-readonly={nombreBloqueado}
               maxLength={200}
               autoComplete="off"
               aria-invalid={!!errors.cliente_nombre}
