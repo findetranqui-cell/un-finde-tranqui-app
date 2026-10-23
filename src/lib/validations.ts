@@ -270,3 +270,70 @@ export type ProveedorInput = z.infer<typeof proveedorSchema>;
 export const estadoProveedorSchema = z.object({
   estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
 });
+
+// ---------- Sugerencias de compra (UT-247) ----------
+//
+// Valida los query params del endpoint GET
+// /api/compras-sugeridas/sugerencias. `desde` y `hasta` son fechas ISO
+// (YYYY-MM-DD). La comparación lexicográfica de strings ISO equivale a la
+// comparación cronológica, por lo que no hace falta convertirlas a Date.
+// La comprobación de "no futura" usa la fecha en horario del servidor
+// (en-CA produce YYYY-MM-DD) para no desviarse por UTC en zonas como Lima.
+const hoyLocalISO = () => new Date().toLocaleDateString("en-CA");
+
+export const periodoQuerySchema = z
+  .object({
+    desde: z
+      .string({ error: "La fecha desde es obligatoria" })
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "La fecha desde debe tener formato YYYY-MM-DD" }),
+    hasta: z
+      .string({ error: "La fecha hasta es obligatoria" })
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "La fecha hasta debe tener formato YYYY-MM-DD" }),
+    id_proveedor: z.coerce
+      .number({ error: "id_proveedor debe ser numérico" })
+      .int({ error: "id_proveedor debe ser entero" })
+      .positive({ error: "id_proveedor debe ser mayor a 0" })
+      .optional(),
+  })
+  .refine((v) => v.desde <= v.hasta, {
+    error: "La fecha desde no puede ser mayor que la fecha hasta",
+    path: ["desde"],
+  })
+  .refine((v) => v.hasta <= hoyLocalISO(), {
+    error: "La fecha hasta no puede ser futura",
+    path: ["hasta"],
+  });
+
+export type PeriodoQuery = z.infer<typeof periodoQuerySchema>;
+
+// ---------- Dashboard · productos más vendidos (UT-247) ----------
+//
+// El endpoint GET /api/dashboard/productos-mas-vendidos recibe desde, hasta y
+// un límite opcional (1..50) para el top N. Reutiliza las mismas reglas de
+// fechas que el generador para que el rango del card y el del generador sean
+// siempre consistentes.
+export const dashboardQuerySchema = z
+  .object({
+    desde: z
+      .string({ error: "La fecha desde es obligatoria" })
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "La fecha desde debe tener formato YYYY-MM-DD" }),
+    hasta: z
+      .string({ error: "La fecha hasta es obligatoria" })
+      .regex(/^\d{4}-\d{2}-\d{2}$/, { error: "La fecha hasta debe tener formato YYYY-MM-DD" }),
+    limite: z.coerce
+      .number({ error: "limite debe ser numérico" })
+      .int({ error: "limite debe ser entero" })
+      .min(1, { error: "limite debe ser mayor o igual a 1" })
+      .max(50, { error: "limite no puede superar 50" })
+      .default(10),
+  })
+  .refine((v) => v.desde <= v.hasta, {
+    error: "La fecha desde no puede ser mayor que la fecha hasta",
+    path: ["desde"],
+  })
+  .refine((v) => v.hasta <= hoyLocalISO(), {
+    error: "La fecha hasta no puede ser futura",
+    path: ["hasta"],
+  });
+
+export type DashboardQuery = z.infer<typeof dashboardQuerySchema>;
