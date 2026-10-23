@@ -8,6 +8,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
 import { StockPill } from "@/components/ui/stock-pill";
 import { MovimientosChart } from "@/components/dashboard/movimientos-chart";
+import { ProductosMasVendidos } from "@/components/dashboard/productos-mas-vendidos";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -53,6 +54,11 @@ export default async function DashboardPage() {
           tone={resumen.alertasActivas > 0 ? "danger" : "success"}
           icon={<Bell className="size-4" />}
         />
+      </div>
+
+      {/* UT-247: ranking de más vendidos con acceso directo al generador de compra sugerida */}
+      <div className="mt-6">
+        <ProductosMasVendidos />
       </div>
 
       <Card className="mt-6">
