@@ -12,6 +12,7 @@ en scripts manuales sueltos.
 | `migrations/` | Migraciones versionadas. Se aplican **en orden** una sola vez. |
 | `seed.sql` | Datos iniciales de desarrollo: categorías base + admin local. |
 | `revisar_esquema.sql` | Utilidad manual para inspeccionar el estado real de la BD. |
+| `verificar_produccion.sql` | Diagnóstico de solo lectura: tablas, RLS, políticas y RPC. |
 | `.gitignore` | Ignora artefactos generados por la CLI (`.branches/`, `.temp/`). |
 
 ## Migraciones incluidas
@@ -34,6 +35,8 @@ aplican después de esa historia como migraciones nuevas.
 | `20261011000000_permitir_precio_venta_cero.sql` | Permite crear desde una compra productos cuyo precio de venta todavía no ha sido definido. |
 | `20261011000001_ampliar_datos_proveedor.sql` | Añade RUC y dirección al proveedor, con validación de 11 dígitos y unicidad del RUC. |
 | `20261012000000_crear_ventas_salida.sql` | Añade ventas, detalle, salidas, validaciones SUNAT, reversas, anulación, auditoría y numeración diaria. |
+| `20261023000000_sugerencias_compra.sql` | RPC de **solo lectura** `proveedores_con_sugerencias` y `sugerencias_compra` (UT-247). |
+| `20261023000001_ventas_por_producto.sql` | RPC de **solo lectura** `ventas_por_producto` para el top del dashboard (UT-247). |
 
 La migración `20261003000000_categoria_nombre_unico.sql` garantiza nombres
 únicos ignorando mayúsculas y espacios exteriores. Desactiva duplicados
@@ -53,7 +56,7 @@ supabase db reset
 
 ### Entorno remoto (Supabase hosted)
 
-```
+```bash
 # Vincula el proyecto (una sola vez)
 supabase link --project-ref <tu-project-ref>
 
@@ -127,7 +130,7 @@ manualmente:
 3. Copia el **UUID** del usuario recién creado.
 4. En **SQL Editor**, inserta su perfil en `public.usuario`:
 
-```
+```sql
 insert into public.usuario (id_usuario, nombre, email, rol, estado)
 values (
   '<uuid-de-auth.users>',
@@ -184,22 +187,31 @@ se anula mediante `anular_entrada`, que genera los movimientos inversos y
 conserva el documento y su motivo. Esto mantiene la trazabilidad solicitada por
 el curso.
 
-Para probarlo en el proyecto Dev, enlaza la CLI a ese proyecto y aplica las
-migraciones pendientes desde esta carpeta. La aplicación local debe usar la URL
-y la publishable key de Dev en `.env.local`. No uses las credenciales de Dev en
-Vercel Production.
+## Sugerencias de compra (UT-247)
 
-### Añadir más usuarios (cualquier entorno)
+La HU "Generar compra sugerida según productos más vendidos" **no introduce
+tablas nuevas**. Reutiliza el flujo de compras existente y añade tres funciones
+de **solo lectura** para calcular qué reponer:
 
-Por ahora todos los usuarios se crean igual: primero la cuenta en **Auth →
-Users**, luego la fila correspondiente en `public.usuario`. Mientras exista
-un solo rol (`administrador`), todos los usuarios activos tienen permisos
-completos. Cuando añadas roles nuevos, solo cambia el valor de `rol` al
-insertar el perfil.
+| Función | Devuelve |
+|---|---|
+| `proveedores_con_sugerencias(p_desde, p_hasta)` | Proveedores activos con al menos un producto bajo mínimo y ventas en el periodo. Ordenado por número de productos sugeridos desc. |
+| `sugerencias_compra(p_desde, p_hasta, p_id_proveedor)` | Productos de **ese** proveedor con `stock_actual <= stock_minimo` y ventas en el periodo. Incluye `cantidad_vendida`, `cantidad_sugerida = GREATEST(mínimo - actual + vendida, 1)` y `precio_compra` de referencia. |
+| `ventas_por_producto(p_desde, p_hasta, p_limite)` | Top N de productos por cantidad vendida en el periodo. Lo usa el card "Productos más vendidos" del dashboard. |
 
-Ese patrón es el mismo que usa el seed internamente, pero desde la API
-oficial de Supabase en lugar de SQL directo. Es más seguro que manipular
-`auth.users` a mano porque GoTrue gestiona hashing, metadatos y eventos.
+Las tres son `SECURITY INVOKER` y validan `es_administrador()`. Devuelven los
+errores con `RAISE EXCEPTION` en español para que el cliente los muestre tal
+cual (el endpoint los mapea a HTTP 400).
+
+**La compra real se sigue registrando con la RPC existente `registrar_entrada`**
+a través del endpoint `POST /api/entradas`, con `tipo_documento='otro'` (sin
+serie ni número). La sugerencia queda como una compra normal en `/entradas`;
+no hay una entidad paralela ni trazabilidad extra, por decisión de la HU.
+
+Una consecuencia de diseño que conviene tener presente: como una `entrada`
+tiene un único `id_proveedor`, **una compra sugerida = un proveedor**. Si dos
+proveedores surten productos bajo mínimo, se generan dos compras independientes.
+Es coherente con el modelo actual y no requiere cambios de esquema.
 
 ## Roles y RLS
 
@@ -210,18 +222,20 @@ Cuando añadas roles nuevos:
 
 1. Añade el valor al enum en una migración nueva:
 
-```
+```sql
 alter type public.rol_usuario add value 'inventariado';
 ```
+
 2. Crea una función helper:
 
-```
+```sql
 create or replace function public.es_inventariado()
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.usuario
                  where id_usuario = auth.uid() and rol = 'inventariado' and estado = 'activo');
 $$;
 ```
+
 3. Sustituye la política `solo_administradores` de las tablas que correspondan
 por políticas específicas por rol (ej. `insert` para inventariados en
 `movimiento_inventario`, pero `delete` solo para administradores).
@@ -232,13 +246,11 @@ Este esquema cambia `usuario.id_usuario` de `integer` a `uuid` (referencia
 1:1 con `auth.users`). Hay que actualizar:
 
 - `src/lib/types.ts`
-
-- `Usuario.id_usuario: number` → `string`
-- `MovimientoInventario.id_usuario: number` → `string`
-- `Merma.id_usuario: number` → `string`
-- `AjusteInventario.id_usuario: number` → `string`
+  - `Usuario.id_usuario: number` → `string`
+  - `MovimientoInventario.id_usuario: number` → `string`
+  - `Merma.id_usuario: number` → `string`
+  - `AjusteInventario.id_usuario: number` → `string`
 - `src/lib/data.ts`
-
-- `UsuarioActual.id_usuario: number | null` → `string | null`
+  - `UsuarioActual.id_usuario: number | null` → `string | null`
 
 El resto del código (RPCs, políticas) se adapta solo.
