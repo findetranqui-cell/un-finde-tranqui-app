@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { getEntradas } from "@/lib/data";
 import { PageHeader } from "@/components/ui/page-header";
 import { LinkButton } from "@/components/ui/button";
@@ -14,7 +14,17 @@ export default async function EntradasPage() {
       <PageHeader
         title="Compras e ingresos"
         subtitle={`Últimas ${filas.length} de ${total} compras registradas`}
-        action={<LinkButton href="/entradas/nueva"><Plus className="size-4" /> Registrar compra</LinkButton>}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {/* UT-247: acceso rápido al generador de compra sugerida. */}
+            <LinkButton href="/compras-sugeridas" variant="secondary">
+              <Sparkles className="size-4" /> Compra sugerida
+            </LinkButton>
+            <LinkButton href="/entradas/nueva">
+              <Plus className="size-4" /> Registrar compra
+            </LinkButton>
+          </div>
+        }
       />
       <EntradasTable entradas={filas} />
     </>
