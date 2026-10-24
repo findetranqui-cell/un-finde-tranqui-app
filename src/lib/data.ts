@@ -478,7 +478,56 @@ export interface ResumenDashboard {
   movimientos30Dias: number;
   alertasActivas: number;
   movimientosPorDia: { dia: string; entradas: number; salidas: number }[];
-  productosReposicion: ProductoConCategoria[];
+  productosReposicion: ProductoReposicion[];
+}
+
+export interface SugerenciaCompra {
+  id_proveedor: number;
+  proveedor: string;
+  precio_compra: number;
+}
+
+export type ProductoReposicion = ProductoConCategoria & {
+  cantidad_sugerida: number;
+  sugerencia_compra: SugerenciaCompra | null;
+};
+
+type FilaSugerenciaCompra = {
+  id_producto: number;
+  id_proveedor: number;
+  precio_compra: number | string;
+  fecha_actualizacion?: string | null;
+  proveedor: RelacionSimple<{ id_proveedor: number; nombre: string; estado: string }>;
+};
+
+async function getSugerenciasCompra(idsProducto: number[]): Promise<Map<number, SugerenciaCompra>> {
+  const resultado = new Map<number, SugerenciaCompra>();
+  if (!supabaseConfigurado || idsProducto.length === 0) return resultado;
+
+  const supabase = await createClient();
+  const res = await supabase
+    .from("producto_proveedor")
+    .select("id_producto, id_proveedor, precio_compra, fecha_actualizacion, proveedor(id_proveedor, nombre, estado)")
+    .in("id_producto", idsProducto);
+  if (res.error) {
+    if (res.error.code === "PGRST205" || res.error.code === "42P01") return resultado;
+    throw new Error(`Supabase (producto_proveedor): ${res.error.message}`);
+  }
+
+  const filas = (res.data ?? []) as unknown as FilaSugerenciaCompra[];
+  for (const fila of filas) {
+    const proveedor = unico(fila.proveedor);
+    if (!proveedor || proveedor.estado !== "activo") continue;
+    const actual = resultado.get(fila.id_producto);
+    const candidato: SugerenciaCompra = {
+      id_proveedor: fila.id_proveedor,
+      proveedor: proveedor.nombre,
+      precio_compra: Number(fila.precio_compra),
+    };
+    // Se propone el costo más bajo; en empate se conserva el primero recibido.
+    if (!actual || candidato.precio_compra < actual.precio_compra) resultado.set(fila.id_producto, candidato);
+  }
+  return resultado;
 }
 
 function agruparPorDia(movs: { tipo: string; fecha: string }[]) {
@@ -505,6 +554,12 @@ export async function getResumenDashboard(): Promise<ResumenDashboard> {
   const bajoMinimo = productos
     .filter((p) => p.stock_actual <= p.stock_minimo)
     .sort((a, b) => a.stock_actual / (a.stock_minimo || 1) - b.stock_actual / (b.stock_minimo || 1));
+  const sugerencias = await getSugerenciasCompra(bajoMinimo.map((p) => p.id_producto));
+  const productosReposicion: ProductoReposicion[] = bajoMinimo.map((p) => ({
+    ...p,
+    cantidad_sugerida: Math.max(p.stock_minimo - p.stock_actual, 1),
+    sugerencia_compra: sugerencias.get(p.id_producto) ?? null,
+  }));
 
   const hace30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const hace14 = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
@@ -537,6 +592,6 @@ export async function getResumenDashboard(): Promise<ResumenDashboard> {
     movimientos30Dias,
     alertasActivas,
     movimientosPorDia: agruparPorDia(movs14),
-    productosReposicion: bajoMinimo,
+    productosReposicion,
   };
 }

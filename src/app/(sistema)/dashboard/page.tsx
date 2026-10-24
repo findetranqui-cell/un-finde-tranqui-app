@@ -77,7 +77,8 @@ export default async function DashboardPage() {
                   <th className="px-5 py-3 font-medium">Producto</th>
                   <th className="px-5 py-3 text-right font-medium">Stock actual</th>
                   <th className="px-5 py-3 text-right font-medium">Stock mínimo</th>
-                  <th className="px-5 py-3 font-medium">Estado</th>
+                  <th className="px-5 py-3 font-medium">Proveedor sugerido</th>
+                  <th className="px-5 py-3 text-right font-medium">Cantidad sugerida</th>
                   <th className="px-5 py-3 text-right font-medium">Acción</th>
                 </tr>
               </thead>
@@ -92,12 +93,26 @@ export default async function DashboardPage() {
                     <td className="px-5 py-3">
                       <StockPill actual={p.stock_actual} minimo={p.stock_minimo} />
                     </td>
+                    <td className="px-5 py-3">
+                      {p.sugerencia_compra?.proveedor ?? <span className="text-muted">Seleccionar al comprar</span>}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono">{p.cantidad_sugerida}</td>
                     <td className="px-5 py-3 text-right">
                       <LinkButton
                         variant="link"
-                        href={`/movimientos/nuevo?producto=${p.id_producto}&tipo=entrada`}
+                        href={(() => {
+                          const params = new URLSearchParams({
+                            producto: String(p.id_producto),
+                            cantidad: String(p.cantidad_sugerida),
+                          });
+                          if (p.sugerencia_compra) {
+                            params.set("proveedor", String(p.sugerencia_compra.id_proveedor));
+                            params.set("precio_compra", p.sugerencia_compra.precio_compra.toFixed(2));
+                          }
+                          return `/entradas/nueva?${params.toString()}`;
+                        })()}
                       >
-                        Registrar entrada
+                        Comprar
                       </LinkButton>
                     </td>
                   </tr>
