@@ -1,7 +1,7 @@
 /**
  *   GET   /api/proveedores/:id → un proveedor
  *   PUT   /api/proveedores/:id → modifica un proveedor
- *   PATCH /api/proveedores/:id → cambia solo el estado { estado: "activo" | "inactivo" }
+ *   PATCH /api/proveedores/:id → baja/reactivación con motivo { estado, motivo? }
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -11,6 +11,7 @@ import {
   cambiarEstadoProveedor,
   clienteBackend,
   getProveedor,
+  getMotivoBajaProveedor,
   validarEstado,
   validarProveedor,
 } from "@/lib/proveedores";
@@ -41,7 +42,13 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   try {
     const proveedor = await getProveedor(id);
     if (!proveedor) return NextResponse.json({ error: "El proveedor no existe" }, { status: 404 });
-    return NextResponse.json({ data: proveedor });
+    let motivoBaja: string | null = null;
+    try {
+      motivoBaja = await getMotivoBajaProveedor(id);
+    } catch {
+      // La consulta del historial no debe impedir editar o consultar el proveedor.
+    }
+    return NextResponse.json({ data: { ...proveedor, motivo_baja: motivoBaja } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -90,7 +97,9 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   const cliente = await clienteBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
-  const res = await cambiarEstadoProveedor(cliente.data, id, validado.data.estado);
+  const res = validado.data.motivo
+    ? await cambiarEstadoProveedor(cliente.data, id, validado.data.estado, validado.data.motivo)
+    : await cambiarEstadoProveedor(cliente.data, id, validado.data.estado);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidar();

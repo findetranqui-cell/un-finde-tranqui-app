@@ -279,4 +279,15 @@ export type ProveedorInput = z.infer<typeof proveedorSchema>;
 
 export const estadoProveedorSchema = z.object({
   estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
+  motivo: z
+    .string()
+    .trim()
+    .max(255, { error: "El motivo no puede superar 255 caracteres" })
+    .optional()
+    .transform((v) => v ?? ""),
+}).superRefine((v, ctx) => {
+  if (v.estado === "inactivo" && v.motivo.length < 5) {
+    ctx.addIssue({ code: "custom", path: ["motivo"], message: "Indica un motivo de al menos 5 caracteres" });
+  }
 });
+export type EstadoProveedorInput = z.infer<typeof estadoProveedorSchema>;

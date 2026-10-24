@@ -4,7 +4,12 @@
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { proveedorSchema, estadoProveedorSchema, type ProveedorInput } from "./validations";
+import {
+  proveedorSchema,
+  estadoProveedorSchema,
+  type EstadoProveedorInput,
+  type ProveedorInput,
+} from "./validations";
 import type { Proveedor } from "./types";
 import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
@@ -46,6 +51,26 @@ export async function getProveedor(id: number): Promise<Proveedor | null> {
   return data as Proveedor | null;
 }
 
+/** Recupera la razón de la baja más reciente para mostrarla al reactivar. */
+export async function getMotivoBajaProveedor(id: number): Promise<string | null> {
+  if (!supabaseConfigurado) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("auditoria")
+    .select("detalle")
+    .eq("tabla", "proveedor")
+    .eq("id_registro", id)
+    .eq("accion", "baja")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const detalle = data?.detalle;
+  if (!detalle || typeof detalle !== "object" || Array.isArray(detalle)) return null;
+  const motivo = (detalle as Record<string, unknown>).motivo;
+  return typeof motivo === "string" && motivo.trim() ? motivo : null;
+}
+
 function errorValidacion(issues: { path: PropertyKey[]; message: string }[]): Resultado<never> {
   return {
     ok: false,
@@ -61,7 +86,7 @@ export function validarProveedor(body: unknown): Resultado<ProveedorInput> {
   return { ok: true, status: 200, data: parsed.data };
 }
 
-export function validarEstado(body: unknown): Resultado<{ estado: Estado }> {
+export function validarEstado(body: unknown): Resultado<EstadoProveedorInput> {
   const parsed = estadoProveedorSchema.safeParse(body);
   if (!parsed.success) return errorValidacion(parsed.error.issues);
   return { ok: true, status: 200, data: parsed.data };
@@ -167,13 +192,16 @@ export async function cambiarEstadoProveedor(
   supabase: SupabaseClient,
   id: number,
   estado: Estado,
+  motivo = "",
 ): Promise<Resultado<{ id_proveedor: number; estado: Estado }>> {
-  const { data, error } = await supabase
-    .from("proveedor")
-    .update({ estado, updated_at: new Date().toISOString() })
-    .eq("id_proveedor", id)
-    .select("id_proveedor");
+  const { data, error } = await supabase.rpc("cambiar_estado_proveedor", {
+    p_id_proveedor: id,
+    p_estado: estado,
+    p_motivo: motivo.trim() || null,
+  });
   if (error) return errorBD(error);
-  if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
-  return { ok: true, status: 200, data: { id_proveedor: id, estado } };
+  if (!data || typeof data !== "object") return { ok: false, status: 404, error: "El proveedor no existe" };
+  const resultado = data as { id_proveedor?: number; estado?: Estado };
+  if (!resultado.id_proveedor || !resultado.estado) return { ok: false, status: 500, error: "No se pudo actualizar el estado" };
+  return { ok: true, status: 200, data: { id_proveedor: resultado.id_proveedor, estado: resultado.estado } };
 }
