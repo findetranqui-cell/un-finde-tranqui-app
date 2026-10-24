@@ -86,7 +86,7 @@ export async function crearProducto(
   // solo cambia al registrar una compra, una salida o un ajuste autorizado.
   const { data, error } = await supabase
     .from("producto")
-    .insert({ ...producto, stock_actual: 0 })
+    .insert({ ...producto, estado: "activo", stock_actual: 0 })
     .select("id_producto")
     .single();
   if (error) return errorBD(error);

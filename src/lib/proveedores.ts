@@ -132,7 +132,11 @@ export async function crearProveedor(
   if (!dupRuc.ok) return dupRuc;
   if (dupRuc.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese RUC" };
 
-  const { data, error } = await supabase.from("proveedor").insert(aFila(input)).select("id_proveedor").single();
+  const { data, error } = await supabase
+    .from("proveedor")
+    .insert({ ...aFila(input), estado: "activo" })
+    .select("id_proveedor")
+    .single();
   if (error) return errorBD(error);
   return { ok: true, status: 201, data: { id_proveedor: data.id_proveedor as number } };
 }

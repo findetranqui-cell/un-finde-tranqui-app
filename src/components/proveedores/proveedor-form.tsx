@@ -76,12 +76,16 @@ export function ProveedorForm({
             <Field label="RUC" htmlFor="ruc" required error={errors.ruc?.message} hint="Obligatorio; 11 dígitos">
               <Input id="ruc" inputMode="numeric" maxLength={11} placeholder="Ej: 20481234567" className="font-mono" aria-invalid={!!errors.ruc} {...register("ruc")} />
             </Field>
-            <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-              <Select id="estado" {...register("estado")}>
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </Select>
-            </Field>
+            {editando ? (
+              <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
+                <Select id="estado" {...register("estado")}>
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </Select>
+              </Field>
+            ) : (
+              <input type="hidden" value="activo" {...register("estado")} />
+            )}
           </div>
         </FormSection>
 

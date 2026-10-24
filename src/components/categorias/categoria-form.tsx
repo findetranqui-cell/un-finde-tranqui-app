@@ -69,12 +69,16 @@ export function CategoriaForm({
             <Field label="Nombre" htmlFor="nombre" required error={errors.nombre?.message}>
               <Input id="nombre" placeholder="Ej: Vino" aria-invalid={!!errors.nombre} {...register("nombre")} />
             </Field>
-            <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-              <Select id="estado" {...register("estado")}>
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </Select>
-            </Field>
+            {editando ? (
+              <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
+                <Select id="estado" {...register("estado")}>
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </Select>
+              </Field>
+            ) : (
+              <input type="hidden" value="activo" {...register("estado")} />
+            )}
             <div className="md:col-span-2">
               <Field
                 label="Descripción"
