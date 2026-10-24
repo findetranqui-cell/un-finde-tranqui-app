@@ -47,8 +47,6 @@ const NUEVO_PRODUCTO_VACIO: NuevoProducto = {
   marca: "",
   capacidad: "",
   anada: new Date().getFullYear(),
-  stock_minimo: 0,
-  precio_venta: 0,
 };
 
 export function EntradaForm({
@@ -119,6 +117,7 @@ export function EntradaForm({
       id_categoria: Number(nuevoProducto.id_categoria),
       anada: Number(nuevoProducto.anada),
       stock_actual: 0,
+      stock_minimo: 0,
       precio_venta: 0,
       estado: "activo",
       proveedores: [],
@@ -273,14 +272,6 @@ export function EntradaForm({
                           </Field>
                           <Field label="Añada / Año" htmlFor={`nuevo-anada-${index}`} required>
                             <Input id={`nuevo-anada-${index}`} type="number" min={1900} max={new Date().getFullYear()} value={nuevoProducto.anada} onChange={(e) => setNuevoProducto((actual) => ({ ...actual, anada: Number(e.target.value) }))} />
-                          </Field>
-                          <Field label="Stock mínimo" htmlFor={`nuevo-stock-minimo-${index}`} required hint="El stock recibido se sumará con esta compra.">
-                            <Input id={`nuevo-stock-minimo-${index}`} type="number" min={0} step={1} value={nuevoProducto.stock_minimo} onChange={(e) => setNuevoProducto((actual) => ({ ...actual, stock_minimo: Number(e.target.value) }))} />
-                          </Field>
-                          <Field label="Precio de venta (S/)" htmlFor={`nuevo-precio-venta-${index}`} hint="Se podrá completar después desde el catálogo de productos.">
-                            <output id={`nuevo-precio-venta-${index}`} className="flex h-9 select-none items-center rounded-[6px] border border-border bg-slate-100 px-3 text-sm text-slate-500">
-                              0.00
-                            </output>
                           </Field>
                         </div>
                         <div className="flex flex-wrap justify-end gap-2">
