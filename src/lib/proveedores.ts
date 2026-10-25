@@ -75,6 +75,13 @@ function errorBD(e: { message: string; code?: string }): Resultado<never> {
       error: e.message.toLowerCase().includes("ruc") ? "Ya existe un proveedor con ese RUC" : "Ya existe un proveedor con ese nombre",
     };
   }
+  if (e.code === "23503") {
+    return {
+      ok: false,
+      status: 409,
+      error: "No se puede eliminar: el proveedor tiene productos o precios asociados",
+    };
+  }
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para esta operación (RLS)" };
   }
@@ -172,4 +179,27 @@ export async function cambiarEstadoProveedor(
   if (error) return errorBD(error);
   if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
   return { ok: true, status: 200, data: { id_proveedor: id, estado } };
+}
+
+export async function eliminarProveedor(
+  supabase: SupabaseClient,
+  id: number,
+): Promise<Resultado<{ id_proveedor: number }>> {
+  const { count, error: errConteo } = await supabase
+    .from("producto_proveedor")
+    .select("id_proveedor", { count: "exact", head: true })
+    .eq("id_proveedor", id);
+  if (errConteo) return errorBD(errConteo);
+  if ((count ?? 0) > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: `No se puede eliminar: el proveedor tiene ${count} producto(s) o precio(s) asociados. Puedes desactivarlo.`,
+    };
+  }
+
+  const { data, error } = await supabase.from("proveedor").delete().eq("id_proveedor", id).select("id_proveedor");
+  if (error) return errorBD(error);
+  if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
+  return { ok: true, status: 200, data: { id_proveedor: id } };
 }
