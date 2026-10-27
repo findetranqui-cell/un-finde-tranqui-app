@@ -48,6 +48,7 @@ export function validarEstadoProducto(body: unknown): Resultado<EstadoProductoIn
 }
 
 function errorBD(e: { message: string; code?: string }): Resultado<never> {
+  if (e.code === "23505") return { ok: false, status: 409, error: "Ya existe un registro con esos datos" };
   if (e.code === "23503") return { ok: false, status: 400, error: "La categoría o el proveedor no existe" };
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para esta operación (RLS)" };

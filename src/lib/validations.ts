@@ -59,7 +59,16 @@ export const productoSchema = z.object({
   stock_actual: entero("El stock actual"),
   stock_minimo: entero("El stock mínimo"),
   precio_venta: precio("El precio de venta"),
-  proveedores: z.array(productoProveedorSchema),
+  proveedores: z.array(productoProveedorSchema).superRefine((lista, ctx) => {
+    // Evita el error de BD unique (id_producto, id_proveedor)
+    const vistos = new Set<number>();
+    lista.forEach((p, i) => {
+      if (p.id_proveedor > 0 && vistos.has(p.id_proveedor)) {
+        ctx.addIssue({ code: "custom", path: [i, "id_proveedor"], message: "Este proveedor ya está asociado" });
+      }
+      vistos.add(p.id_proveedor);
+    });
+  }),
 });
 export type ProductoInput = z.infer<typeof productoSchema>;
 
