@@ -153,12 +153,16 @@ export function ProductoForm({
             <Field label="Añada / Año" htmlFor="anada" required error={errors.anada?.message}>
               <Input id="anada" type="number" inputMode="numeric" placeholder="Ej: 2022" className="font-mono" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} aria-invalid={!!errors.anada} {...register("anada", num)} />
             </Field>
-            <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-              <Select id="estado" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} {...register("estado")}>
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </Select>
-            </Field>
+            {editando ? (
+              <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
+                <Select id="estado" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} {...register("estado")}>
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </Select>
+              </Field>
+            ) : (
+              <input type="hidden" value="activo" {...register("estado")} />
+            )}
           </div>
         </FormSection>
 

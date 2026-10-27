@@ -13,12 +13,13 @@ import {
   TrendingUp,
   Trophy,
 } from "lucide-react";
-import { getUsuarioActual } from "@/lib/data";
+import { getResumenDashboard, getUsuarioActual } from "@/lib/data";
 import { getPanelDueno, type FormaPago } from "@/lib/panel";
 import { cn, formatNumber, formatSoles } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
+import { StockPill } from "@/components/ui/stock-pill";
 import { VentasChart } from "@/components/dashboard/ventas-chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -76,7 +77,7 @@ export default async function DashboardPage({
 }) {
   const { dias: diasParam } = await searchParams;
   const dias = RANGOS.find((r) => String(r) === diasParam) ?? 14;
-  const [panel, usuario] = await Promise.all([getPanelDueno(dias), getUsuarioActual()]);
+  const [panel, usuario, resumen] = await Promise.all([getPanelDueno(dias), getUsuarioActual(), getResumenDashboard()]);
   const { mes, inventario } = panel;
   const totalFormas = panel.porFormaPago.reduce((acc, f) => acc + f.total, 0);
   const ventasRango = panel.serie.reduce((acc, p) => acc + p.ventas, 0);
@@ -311,6 +312,56 @@ export default async function DashboardPage({
           )}
         </Tarjeta>
       </div>
+
+      <Card className="mt-6">
+        <CardHeader title="Productos con stock actual ≤ stock mínimo" icon={<AlertTriangle className="size-4 text-warning" />} />
+        {resumen.productosReposicion.length === 0 ? (
+          <p className="p-5 text-sm text-muted">No hay productos que requieran reposición.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Producto</th>
+                  <th className="px-5 py-3 text-right font-medium">Stock actual</th>
+                  <th className="px-5 py-3 text-right font-medium">Stock mínimo</th>
+                  <th className="px-5 py-3 font-medium">Estado</th>
+                  <th className="px-5 py-3 font-medium">Proveedor sugerido</th>
+                  <th className="px-5 py-3 text-right font-medium">Cantidad sugerida</th>
+                  <th className="px-5 py-3 text-right font-medium">Acción</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {resumen.productosReposicion.map((p) => (
+                  <tr key={p.id_producto} className="hover:bg-slate-50">
+                    <td className="px-5 py-3 font-medium text-slate-900">{p.nombre} <span className="text-muted">{p.capacidad}</span></td>
+                    <td className="px-5 py-3 text-right font-mono">{p.stock_actual}</td>
+                    <td className="px-5 py-3 text-right font-mono text-muted">{p.stock_minimo}</td>
+                    <td className="px-5 py-3"><StockPill actual={p.stock_actual} minimo={p.stock_minimo} /></td>
+                    <td className="px-5 py-3">{p.sugerencia_compra?.proveedor ?? <span className="text-muted">Seleccionar al comprar</span>}</td>
+                    <td className="px-5 py-3 text-right font-mono">{p.cantidad_sugerida}</td>
+                    <td className="px-5 py-3 text-right">
+                      <LinkButton
+                        variant="link"
+                        href={(() => {
+                          const params = new URLSearchParams({ producto: String(p.id_producto), cantidad: String(p.cantidad_sugerida) });
+                          if (p.sugerencia_compra) {
+                            params.set("proveedor", String(p.sugerencia_compra.id_proveedor));
+                            params.set("precio_compra", p.sugerencia_compra.precio_compra.toFixed(2));
+                          }
+                          return `/entradas/nueva?${params.toString()}`;
+                        })()}
+                      >
+                        Comprar
+                      </LinkButton>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
     </>
   );
 }

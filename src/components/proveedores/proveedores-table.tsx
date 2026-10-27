@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
-import { toast } from "sonner";
 import type { Proveedor } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
@@ -11,6 +10,7 @@ import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { EditarProveedorModal } from "./editar-proveedor-modal";
+import { CambiarEstadoProveedorButton } from "./cambiar-estado-proveedor-button";
 import { EliminarProveedorButton } from "./eliminar-proveedor-button";
 
 const POR_PAGINA = 8;
@@ -24,7 +24,6 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
   const [estado, setEstado] = useState("todos");
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: "id_proveedor", asc: true });
   const [pagina, setPagina] = useState(1);
-  const [procesando, setProcesando] = useState<number | null>(null);
   const [idProveedorEditando, setIdProveedorEditando] = useState<number | null>(null);
 
   const filtrados = useMemo(() => {
@@ -52,39 +51,6 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
 
   function ordenarPor(col: Columna) {
     setOrden((o) => ({ col, asc: o.col === col ? !o.asc : true }));
-  }
-
-  async function cambiarEstado(p: Fila) {
-    const nuevo = p.estado === "activo" ? "inactivo" : "activo";
-    if (
-      nuevo === "inactivo" &&
-      p.productos > 0 &&
-      !window.confirm(
-        `"${p.nombre}" surte ${p.productos} producto(s). Al desactivarlo ya no aparecerá al asociar proveedores a productos. ¿Continuar?`,
-      )
-    ) {
-      return;
-    }
-
-    setProcesando(p.id_proveedor);
-    try {
-      const res = await fetch(`/api/proveedores/${p.id_proveedor}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevo }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al cambiar el estado`);
-        return;
-      }
-      toast.success(json.mensaje ?? "Estado actualizado");
-      router.refresh();
-    } catch {
-      toast.error("No se pudo conectar con el servidor");
-    } finally {
-      setProcesando(null);
-    }
   }
 
   const encabezado = (col: Columna, label: string, alinearDerecha = false) => {
@@ -177,16 +143,13 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
                     Editar
                   </button>
                   <span className="mx-2 text-border">|</span>
-                  <button
-                    onClick={() => cambiarEstado(p)}
-                    disabled={procesando === p.id_proveedor}
-                    className={cn(
-                      "hover:underline disabled:opacity-50",
-                      p.estado === "activo" ? "text-danger" : "text-brand hover:text-brand-hover",
-                    )}
-                  >
-                    {procesando === p.id_proveedor ? "…" : p.estado === "activo" ? "Desactivar" : "Activar"}
-                  </button>
+                  <CambiarEstadoProveedorButton
+                    idProveedor={p.id_proveedor}
+                    nombre={p.nombre}
+                    estado={p.estado}
+                    productos={p.productos}
+                    onSuccess={() => router.refresh()}
+                  />
                   <span className="mx-2 text-border">|</span>
                   <EliminarProveedorButton id={p.id_proveedor} nombre={p.nombre} productos={p.productos} />
                 </td>

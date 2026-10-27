@@ -86,7 +86,7 @@ export async function crearProducto(
   // solo cambia al registrar una compra, una salida o un ajuste autorizado.
   const { data, error } = await supabase
     .from("producto")
-    .insert({ ...producto, stock_actual: 0 })
+    .insert({ ...producto, estado: "activo", stock_actual: 0 })
     .select("id_producto")
     .single();
   if (error) return errorBD(error);
@@ -118,19 +118,22 @@ export async function actualizarProducto(
   return { ok: true, status: 200, data: { id_producto: id } };
 }
 
-/** UT-71: modifica únicamente el estado del producto. */
+/** UT-248: da de baja o reactiva un producto y registra el cambio en auditoría. */
 export async function actualizarEstadoProducto(
   supabase: SupabaseClient,
   id: number,
   estado: EstadoProductoInput["estado"],
+  motivo = "",
 ): Promise<Resultado<{ id_producto: number; estado: EstadoProductoInput["estado"] }>> {
-  const { data, error } = await supabase
-    .from("producto")
-    .update({ estado, updated_at: new Date().toISOString() })
-    .eq("id_producto", id)
-    .select("id_producto, estado");
+  const { data, error } = await supabase.rpc("cambiar_estado_producto", {
+    p_id_producto: id,
+    p_estado: estado,
+    p_motivo: motivo.trim() || null,
+  });
 
   if (error) return errorBD(error);
-  if (!data || data.length === 0) return { ok: false, status: 404, error: "El producto no existe" };
-  return { ok: true, status: 200, data: data[0] as { id_producto: number; estado: EstadoProductoInput["estado"] } };
+  if (!data || typeof data !== "object") return { ok: false, status: 404, error: "El producto no existe" };
+  const resultado = data as { id_producto?: number; estado?: EstadoProductoInput["estado"] };
+  if (!resultado.id_producto || !resultado.estado) return { ok: false, status: 500, error: "No se pudo actualizar el estado" };
+  return { ok: true, status: 200, data: { id_producto: resultado.id_producto, estado: resultado.estado } };
 }

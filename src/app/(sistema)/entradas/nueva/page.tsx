@@ -8,7 +8,26 @@ import { EntradaForm } from "@/components/entradas/entrada-form";
 
 export const metadata: Metadata = { title: "Registrar compra" };
 
-export default async function NuevaEntradaPage() {
+type Props = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+function numeroPositivo(value: string | string[] | undefined, entero = false) {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  return entero ? Math.floor(n) : n;
+}
+
+export default async function NuevaEntradaPage({ searchParams }: Props) {
+  const params = (await searchParams) ?? {};
+  const idProducto = numeroPositivo(params.producto, true);
+  const idProveedor = numeroPositivo(params.proveedor, true);
+  const cantidad = numeroPositivo(params.cantidad, true);
+  const precioCompra = numeroPositivo(params.precio_compra);
+  const compraInicial = idProducto
+    ? { idProducto, idProveedor, cantidad, precioCompra }
+    : undefined;
   const [categorias, proveedores, productos, usuario] = await Promise.all([
     getCategorias(),
     getProveedores(),
@@ -27,7 +46,13 @@ export default async function NuevaEntradaPage() {
           Todavía no hay productos en el catálogo. Puedes crear el primero desde el botón «Crear producto nuevo» dentro de la línea de compra.
         </div>
       )}
-      <EntradaForm categorias={categorias} proveedores={proveedores} productos={productos} usuario={usuario.nombre} />
+      <EntradaForm
+        categorias={categorias}
+        proveedores={proveedores}
+        productos={productos}
+        usuario={usuario.nombre}
+        compraInicial={compraInicial}
+      />
     </>
   );
 }

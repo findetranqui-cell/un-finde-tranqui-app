@@ -223,25 +223,29 @@ export function ProveedorForm({
                 {...register("nombre")}
               />
             </Field>
-            <Field
-              label="Estado"
-              htmlFor="estado"
-              required
-              error={errors.estado?.message}
-              hint={bloqueadoSunat ? "Según el estado del RUC en SUNAT" : undefined}
-            >
-              <Select
-                id="estado"
-                aria-readonly={bloqueadoSunat}
-                tabIndex={bloqueadoSunat ? -1 : undefined}
-                className={bloqueadoSunat ? "pointer-events-none" : undefined}
-                onKeyDown={(e) => { if (bloqueadoSunat && e.key !== "Tab") e.preventDefault(); }}
-                {...register("estado")}
+            {editando ? (
+              <Field
+                label="Estado"
+                htmlFor="estado"
+                required
+                error={errors.estado?.message}
+                hint={bloqueadoSunat ? "Según el estado del RUC en SUNAT" : undefined}
               >
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </Select>
-            </Field>
+                <Select
+                  id="estado"
+                  aria-readonly={bloqueadoSunat}
+                  tabIndex={bloqueadoSunat ? -1 : undefined}
+                  className={bloqueadoSunat ? "pointer-events-none" : undefined}
+                  onKeyDown={(e) => { if (bloqueadoSunat && e.key !== "Tab") e.preventDefault(); }}
+                  {...register("estado")}
+                >
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </Select>
+              </Field>
+            ) : (
+              <input type="hidden" value="activo" {...register("estado")} />
+            )}
           </div>
         </FormSection>
 

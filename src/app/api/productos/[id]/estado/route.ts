@@ -1,6 +1,6 @@
 /**
- * UT-71: cambio de estado de un producto.
- * PATCH /api/productos/:id/estado con { estado: "activo" | "inactivo" }
+ * UT-248: baja/reactivación de un producto con motivo obligatorio al darlo de baja.
+ * PATCH /api/productos/:id/estado con { estado: "activo" | "inactivo", motivo?: string }
  */
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
@@ -42,7 +42,9 @@ export async function PATCH(
   const cliente = await clienteBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
-  const resultado = await actualizarEstadoProducto(cliente.data, id, validado.data.estado);
+  const resultado = validado.data.motivo
+    ? await actualizarEstadoProducto(cliente.data, id, validado.data.estado, validado.data.motivo)
+    : await actualizarEstadoProducto(cliente.data, id, validado.data.estado);
   if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
 
   revalidatePath("/productos");
