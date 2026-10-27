@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 const control =
   "h-9 w-full rounded-[6px] border border-border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 " +
   "focus:border-brand-hover focus:outline-none focus:ring-2 focus:ring-brand-hover/25 " +
-  "disabled:bg-slate-100 disabled:text-slate-500 aria-readonly:bg-slate-100 aria-readonly:text-slate-600" +
+  "disabled:bg-slate-100 disabled:text-slate-500 aria-readonly:bg-slate-100 aria-readonly:text-slate-600 " +
   "aria-[invalid=true]:border-danger";
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
