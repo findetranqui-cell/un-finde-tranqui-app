@@ -53,7 +53,13 @@ select nombre, existe
     ('public.editar_venta(integer,text,text,text,text,text,text,text,jsonb)',
      to_regprocedure('public.editar_venta(integer,text,text,text,text,text,text,text,jsonb)') is not null),
     ('public.anular_venta(integer,text,text,text)',
-     to_regprocedure('public.anular_venta(integer,text,text,text)') is not null)
+     to_regprocedure('public.anular_venta(integer,text,text,text)') is not null),
+    ('public.sugerencias_compra(date,date,integer)',
+     to_regprocedure('public.sugerencias_compra(date,date,integer)') is not null),
+    ('public.proveedores_con_sugerencias(date,date)',
+     to_regprocedure('public.proveedores_con_sugerencias(date,date)') is not null),
+    ('public.ventas_por_producto(date,date,integer)',
+     to_regprocedure('public.ventas_por_producto(date,date,integer)') is not null)
   ) as funciones(nombre, existe);
 
 -- 5) Perfil administrativo: sustituye el correo por el administrador real.

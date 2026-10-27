@@ -21,6 +21,7 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
 import { StockPill } from "@/components/ui/stock-pill";
 import { VentasChart } from "@/components/dashboard/ventas-chart";
+import { ProductosMasVendidos } from "@/components/dashboard/productos-mas-vendidos";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -135,6 +136,10 @@ export default async function DashboardPage({
       )}
 
       {/* 2. Gráfico de líneas */}
+      {/* UT-247: ranking de más vendidos con acceso directo al generador de compra sugerida */}
+      <div className="mt-6">
+        <ProductosMasVendidos />
+      </div>
       <Card className="mt-6">
         <CardHeader
           title={`Ventas y ganancia (últimos ${dias} días)`}
