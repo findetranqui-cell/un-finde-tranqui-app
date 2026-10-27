@@ -11,7 +11,6 @@ import {
   type VentaFormInput,
   type VentaInput,
 } from "@/lib/validations";
-import type { VentaConDetalle } from "@/lib/types";
 import { Field, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -75,19 +74,15 @@ interface Confirmacion {
   totales: TotalesVenta;
 }
 
-export function VentaForm({
-  venta,
-  productos,
-  readOnly = false,
-}: {
-  venta?: VentaConDetalle;
-  productos: ProductoOpcionVenta[];
-  readOnly?: boolean;
-}) {
+/**
+ * Formulario de registro de venta.
+ *
+ * La edición de ventas está prohibida: este componente solo crea (POST).
+ * Para corregir una venta existente, se anula desde la tabla y se registra
+ * una nueva. El endpoint `PUT /api/ventas/:id` responde 405.
+ */
+export function VentaForm({ productos }: { productos: ProductoOpcionVenta[] }) {
   const router = useRouter();
-  const editando = venta !== undefined;
-  const soloObservacion = editando && !readOnly;
-
   const [confirmacion, setConfirmacion] = useState<Confirmacion | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -95,8 +90,8 @@ export function VentaForm({
      Se memoiza para no recrear el resolver en cada render.
      Ver `crearVentaSchema` para el por qué de esta factory. */
   const resolver = useMemo(
-    () => zodResolver(crearVentaSchema(productos, !soloObservacion)),
-    [productos, soloObservacion],
+    () => zodResolver(crearVentaSchema(productos)),
+    [productos],
   );
 
   const {
@@ -113,28 +108,14 @@ export function VentaForm({
     /* mode: "onChange" para que el error de stock aparezca en cuanto el
        usuario escribe una cantidad inválida, sin esperar a que haga blur. */
     mode: "onChange",
-    defaultValues: venta
-      ? {
-          tipo_doc_cliente: venta.tipo_doc_cliente ?? "",
-          cliente_documento: venta.cliente_documento ?? "",
-          cliente_nombre: venta.cliente_nombre ?? "",
-          forma_pago: venta.forma_pago,
-          observacion: venta.observacion ?? "",
-          items: venta.items.map((i) => ({
-            id_producto: i.id_producto,
-            cantidad: i.cantidad,
-            precio_unitario: Number(i.precio_unitario),
-            descuento_pct: Number(i.descuento_pct),
-          })),
-        }
-      : {
-          tipo_doc_cliente: "",
-          cliente_documento: "",
-          cliente_nombre: "",
-          forma_pago: "efectivo",
-          observacion: "",
-          items: [filaVacia()],
-        },
+    defaultValues: {
+      tipo_doc_cliente: "",
+      cliente_documento: "",
+      cliente_nombre: "",
+      forma_pago: "efectivo",
+      observacion: "",
+      items: [filaVacia()],
+    },
   });
 
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
@@ -287,20 +268,18 @@ export function VentaForm({
     if (!confirmacion) return;
     setEnviando(true);
     try {
-      const url = editando ? `/api/ventas/${venta!.id_venta}` : "/api/ventas";
-      const method = editando ? "PUT" : "POST";
-      const res = await fetch(url, {
-        method,
+      const res = await fetch("/api/ventas", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(confirmacion.valores),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al guardar la venta`);
+        toast.error(json.error ?? `Error ${res.status} al registrar la venta`);
         setEnviando(false);
         return;
       }
-      toast.success(json.mensaje ?? (editando ? "Venta actualizada" : "Venta registrada"));
+      toast.success(json.mensaje ?? "Venta registrada");
       setConfirmacion(null);
       router.push("/ventas");
       router.refresh();
@@ -315,18 +294,11 @@ export function VentaForm({
   return (
     <Card className="p-6">
       <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
-        {readOnly && (
-          <Alert tone="danger" title="Venta anulada">
-            {venta?.motivo_anulacion ?? "Esta venta fue anulada."} Los movimientos fueron revertidos.
-          </Alert>
-        )}
-
         <FormSection title="Cliente y pago">
           <div className="grid gap-4 md:grid-cols-3">
             <Field label="Tipo de documento" htmlFor="tipo_doc_cliente" error={errors.tipo_doc_cliente?.message}>
               <Select
                 id="tipo_doc_cliente"
-                disabled={readOnly || soloObservacion}
                 {...register("tipo_doc_cliente", { onChange: onTipoDocChange })}
               >
                 <option value="" disabled={superaUmbral}>
@@ -352,7 +324,7 @@ export function VentaForm({
             >
               <Input
                 id="cliente_documento"
-                disabled={readOnly || soloObservacion || !tipoDoc}
+                disabled={!tipoDoc}
                 maxLength={tipoDoc === "RUC" ? 11 : 8}
                 inputMode="numeric"
                 autoComplete="off"
@@ -361,7 +333,7 @@ export function VentaForm({
               />
             </Field>
             <Field label="Forma de pago" htmlFor="forma_pago" required error={errors.forma_pago?.message}>
-              <Select id="forma_pago" disabled={readOnly || soloObservacion} {...register("forma_pago")}>
+              <Select id="forma_pago" {...register("forma_pago")}>
                 <option value="efectivo">Efectivo</option>
                 <option value="tarjeta">Tarjeta</option>
                 <option value="yape_plin">Yape / Plin</option>
@@ -391,7 +363,6 @@ export function VentaForm({
           >
             <Input
               id="cliente_nombre"
-              disabled={readOnly || soloObservacion}
               readOnly={nombreBloqueado}
               aria-readonly={nombreBloqueado}
               maxLength={200}
@@ -426,9 +397,7 @@ export function VentaForm({
                     id={`prod-${i}`}
                     productos={productos}
                     soloConStock
-                    incluirSinStock={soloObservacion ? [idProducto] : undefined}
                     mostrarStock={false}
-                    disabled={readOnly || soloObservacion}
                     aria-invalid={!!err?.id_producto}
                     {...register(`items.${i}.id_producto`, {
                       ...num,
@@ -461,7 +430,6 @@ export function VentaForm({
                     type="number"
                     min={1}
                     max={prod?.stock_actual || undefined}
-                    disabled={readOnly || soloObservacion}
                     className="font-mono"
                     aria-invalid={!!err?.cantidad}
                     {...register(`items.${i}.cantidad`, num)}
@@ -475,7 +443,6 @@ export function VentaForm({
                     min={0}
                     step={0.01}
                     readOnly
-                    disabled={soloObservacion}
                     aria-readonly
                     tabIndex={-1}
                     className="font-mono"
@@ -491,32 +458,27 @@ export function VentaForm({
                     min={0}
                     max={100}
                     step={0.01}
-                    disabled={readOnly || soloObservacion}
                     className="font-mono"
                     {...register(`items.${i}.descuento_pct`, num)}
                   />
                 </Field>
 
-                {!readOnly && !soloObservacion && (
-                  <Button
-                    variant="secondary"
-                    className="mt-6 px-3"
-                    onClick={() => remove(i)}
-                    disabled={fields.length === 1}
-                    aria-label={`Quitar línea ${i + 1}`}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
+                <Button
+                  variant="secondary"
+                  className="mt-6 px-3"
+                  onClick={() => remove(i)}
+                  disabled={fields.length === 1}
+                  aria-label={`Quitar línea ${i + 1}`}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
               </div>
             );
           })}
 
-          {!readOnly && !soloObservacion && (
-            <Button variant="secondary" onClick={() => append(filaVacia())}>
-              <Plus className="size-4" /> Agregar línea
-            </Button>
-          )}
+          <Button variant="secondary" onClick={() => append(filaVacia())}>
+            <Plus className="size-4" /> Agregar línea
+          </Button>
 
           <div className="flex items-center justify-end gap-3 border-t border-border pt-3">
             <span className="text-[13px] text-muted">Total de la venta</span>
@@ -528,23 +490,20 @@ export function VentaForm({
 
         <FormSection title="Observaciones">
           <Field label="Observación (opcional)" htmlFor="observacion">
-            <Textarea id="observacion" disabled={readOnly} maxLength={255} {...register("observacion")} />
+            <Textarea id="observacion" maxLength={255} {...register("observacion")} />
           </Field>
         </FormSection>
 
         <div className="flex justify-end gap-3 border-t border-border pt-6">
           <LinkButton href="/ventas" variant="secondary">Volver</LinkButton>
-          {!readOnly && (
-            <Button type="submit" disabled={isSubmitting || enviando}>
-              {editando ? "Guardar cambios" : "Registrar venta"}
-            </Button>
-          )}
+          <Button type="submit" disabled={isSubmitting || enviando}>
+            Registrar venta
+          </Button>
         </div>
       </form>
 
       {confirmacion && (
         <ModalConfirmacion
-          editando={editando}
           valores={confirmacion.valores}
           totales={confirmacion.totales}
           productos={productos}
@@ -560,7 +519,6 @@ export function VentaForm({
 // ---------------------------------------------------------------------------
 
 function ModalConfirmacion({
-  editando,
   valores,
   totales,
   productos,
@@ -568,7 +526,6 @@ function ModalConfirmacion({
   onCancelar,
   onConfirmar,
 }: {
-  editando: boolean;
   valores: VentaInput;
   totales: TotalesVenta;
   productos: ProductoOpcionVenta[];
@@ -586,7 +543,7 @@ function ModalConfirmacion({
 
   return (
     <Modal
-      titulo={editando ? "Confirmar cambios de la venta" : "Confirmar venta"}
+      titulo="Confirmar venta"
       maxAncho="max-w-2xl"
       onClose={() => { if (!enviando) onCancelar(); }}
       footer={
@@ -595,7 +552,7 @@ function ModalConfirmacion({
             Volver a editar
           </Button>
           <Button onClick={onConfirmar} disabled={enviando}>
-            {enviando ? "Guardando…" : editando ? "Confirmar cambios" : "Confirmar venta"}
+            {enviando ? "Guardando…" : "Confirmar venta"}
           </Button>
         </>
       }

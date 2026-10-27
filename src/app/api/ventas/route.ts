@@ -1,14 +1,15 @@
 /**
  * Endpoint de ventas.
  *   GET  /api/ventas?pagina&limite&desde&hasta&estado&q_serie&q_cliente
+ *        → lista paginada + `cupo_anulacion` del usuario actual
  *   POST /api/ventas
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { getVentas } from "@/lib/data";
-import { crearVenta, validarVenta } from "@/lib/ventas";
+import { getUsuarioActual, getVentas } from "@/lib/data";
+import { crearVenta, obtenerCupoAnulacion, validarVenta } from "@/lib/ventas";
 
 function enteroPositivo(v: string | null, def: number) {
   if (v === null) return def;
@@ -30,15 +31,27 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const resultado = await getVentas({
-      pagina,
-      limite,
-      desde: sp.get("desde") ?? undefined,
-      hasta: sp.get("hasta") ?? undefined,
-      estado: estado as "activo" | "anulado" | null ?? undefined,
-      qSerie: sp.get("q_serie")?.trim() || undefined,
-      qCliente: sp.get("q_cliente")?.trim() || undefined,
-    });
+    const [resultado, usuario] = await Promise.all([
+      getVentas({
+        pagina,
+        limite,
+        desde: sp.get("desde") ?? undefined,
+        hasta: sp.get("hasta") ?? undefined,
+        estado: estado as "activo" | "anulado" | null ?? undefined,
+        qSerie: sp.get("q_serie")?.trim() || undefined,
+        qCliente: sp.get("q_cliente")?.trim() || undefined,
+      }),
+      getUsuarioActual(),
+    ]);
+
+    // El cupo de anulaciones es informativo: la barrera real está en la RPC
+    // `anular_venta`. Se devuelve siempre junto con la lista para que la UI
+    // pueda mostrar advertencias sin una llamada adicional.
+    const cupoAnulacion =
+      usuario.id_usuario !== null
+        ? await obtenerCupoAnulacion(usuario.id_usuario)
+        : null;
+
     return NextResponse.json({
       data: resultado.data,
       paginacion: {
@@ -47,6 +60,7 @@ export async function GET(request: NextRequest) {
         total: resultado.total,
         total_paginas: Math.max(1, Math.ceil(resultado.total / limite)),
       },
+      cupo_anulacion: cupoAnulacion,
     });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });

@@ -12,9 +12,9 @@ import { Alert } from "@/components/ui/alert";
  * Modal de solo-lectura con el detalle completo de una venta.
  * Se pide al endpoint `GET /api/ventas/:id` para asegurar datos frescos.
  *
- * Para ventas anuladas o editadas, las líneas conservan su estado y se
- * muestran todas (activas y anuladas) con una marca visual en las anuladas.
- * Esto permite ver el historial sin perder información de lo que se vendió.
+ * Para ventas anuladas, las líneas conservan su estado y se muestran todas
+ * (activas y anuladas) con una marca visual en las anuladas. Esto permite
+ * ver el historial sin perder información de lo que se vendió.
  */
 export function DetalleVentaModal({
   idVenta,
