@@ -11,6 +11,7 @@ import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { EditarProveedorModal } from "./editar-proveedor-modal";
+import { EliminarProveedorButton } from "./eliminar-proveedor-button";
 
 const POR_PAGINA = 8;
 
@@ -186,6 +187,8 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
                   >
                     {procesando === p.id_proveedor ? "…" : p.estado === "activo" ? "Desactivar" : "Activar"}
                   </button>
+                  <span className="mx-2 text-border">|</span>
+                  <EliminarProveedorButton id={p.id_proveedor} nombre={p.nombre} productos={p.productos} />
                 </td>
               </tr>
             ))}

@@ -10,6 +10,7 @@ import {
   actualizarProveedor,
   cambiarEstadoProveedor,
   clienteBackend,
+  eliminarProveedor,
   getProveedor,
   validarEstado,
   validarProveedor,
@@ -96,4 +97,26 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   revalidar();
   const texto = validado.data.estado === "activo" ? "activado" : "desactivado";
   return NextResponse.json({ data: res.data, mensaje: `Proveedor ${texto} correctamente` });
+}
+
+/**
+ * DELETE /api/proveedores/:id
+ *   Elimina un proveedor. Solo si no tiene productos/precios asociados.
+ */
+export async function DELETE(_req: NextRequest, ctx: Ctx) {
+  const id = idValido((await ctx.params).id);
+  if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+
+  if (!supabaseConfigurado) {
+    return NextResponse.json({ data: null, mensaje: "Proveedor eliminado (modo prueba, no se guardó)" });
+  }
+
+  const cliente = await clienteBackend();
+  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+
+  const res = await eliminarProveedor(cliente.data, id);
+  if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
+
+  revalidar();
+  return NextResponse.json({ data: res.data, mensaje: "Proveedor eliminado correctamente" });
 }
