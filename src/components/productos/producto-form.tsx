@@ -30,7 +30,29 @@ const VACIO: ProductoInput = {
 const IGV = 0.18;
 const redondear = (valor: number) => Math.round(valor * 100) / 100;
 
-/** UT-14 (registrar) y UT-16 (modificar): mismo formulario, distinto modo. */
+/**
+ * UT-27 · Decisión 4b del plan.
+ *
+ * Devuelve los proveedores que se ofrecen en el `<Select>` de una fila:
+ *   * todos los activos,
+ *   * y, si el valor actual de la fila es un proveedor inactivo, también ese
+ *     proveedor. Se renderiza como `<option disabled>` con sufijo "(inactivo)"
+ *     y se conserva al guardar (no se pierde la asociación existente).
+ *
+ * No se ofrecen otros proveedores inactivos distintos del ya asociado
+ * ("prohibir añadir otros inactivos"). El backend valida igualmente el
+ * estado con `estado='activo'` dentro de la RPC.
+ */
+function opcionesProveedor(todos: Proveedor[], idSeleccionado: number): Proveedor[] {
+  const activos = todos.filter((p) => p.estado === "activo");
+  const seleccionado = todos.find((p) => p.id_proveedor === idSeleccionado);
+  if (seleccionado && seleccionado.estado === "inactivo") {
+    return [...activos, seleccionado];
+  }
+  return activos;
+}
+
+/** UT-14 (registrar) y UT-16/UT-27 (modificar): mismo formulario, distinto modo. */
 export function ProductoForm({
   categorias,
   proveedores,
@@ -44,7 +66,10 @@ export function ProductoForm({
   proveedores: Proveedor[];
   producto?: ProductoInput;
   idProducto?: number;
-  /** En el modal de edición solo se permite cambiar nombre, precio y stock mínimo. */
+  /**
+   * En el modal de edición solo se permite cambiar nombre, precio y stock mínimo,
+   * además de las asociaciones de proveedores (UT-27).
+   */
   soloCamposBasicos?: boolean;
   onGuardado?: () => void;
   onCancel?: () => void;
@@ -67,6 +92,9 @@ export function ProductoForm({
 
   const { fields, append, remove } = useFieldArray({ control, name: "proveedores" });
   const precioVenta = useWatch({ control, name: "precio_venta" });
+  // El array observado se usa para conocer el proveedor seleccionado en cada
+  // fila y decidir qué opciones inactivas mostrar (decisión 4b).
+  const proveedoresForm = useWatch({ control, name: "proveedores" });
   const [precioProducto, setPrecioProducto] = useState(() =>
     redondear(Number(producto?.precio_venta ?? 0) / (1 + IGV)),
   );
@@ -89,12 +117,15 @@ export function ProductoForm({
   async function onSubmit(values: ProductoInput) {
     // Los controles bloqueados del modal no deben perder sus valores al enviar
     // (los campos disabled no forman parte del payload nativo del formulario).
+    // La sección de proveedores SÍ es editable en el modal (UT-27), por eso
+    // el merge respeta `values.proveedores` (no `producto.proveedores`).
     const valoresEnvio = soloCamposBasicos && producto
       ? {
           ...producto,
           nombre: values.nombre ?? producto.nombre,
           stock_minimo: values.stock_minimo ?? producto.stock_minimo,
           precio_venta: values.precio_venta ?? producto.precio_venta,
+          proveedores: values.proveedores ?? producto.proveedores,
         }
       : values;
     try {
@@ -109,6 +140,19 @@ export function ProductoForm({
         // 400 con detalles: el servidor rechazó campos concretos → se marcan en rojo
         if (res.status === 400 && marcarErroresDelServidor(json.detalles, setError)) {
           toast.warning("Revisa los datos del producto", { description: json.error });
+          return;
+        }
+        // 409: asociación duplicada (race con otro admin) o constraint de BD
+        if (res.status === 409) {
+          toast.warning("No se pudo guardar la asociación", {
+            description: json.error ?? "Ya existe una asociación con ese proveedor.",
+          });
+          return;
+        }
+        // 400 sin detalles: errores de dominio de la RPC (proveedor inactivo,
+        // desasociación bloqueada por compras registradas, etc.)
+        if (res.status === 400 && json.error) {
+          toast.error("No se pudo guardar el producto", { description: json.error });
           return;
         }
         // Cualquier otro error del backend (RLS, BD, etc.) viaja como descripción.
@@ -256,12 +300,16 @@ export function ProductoForm({
         </FormSection>
 
         <FormSection title="Proveedores asociados">
-          <p className="text-sm text-muted">Estos precios son una referencia del catálogo. El costo y la cantidad que ingresan al inventario se registran en cada compra.</p>
+          <p className="text-sm text-muted">
+            Si ya hay compras registradas con un proveedor, no podrás desasociarlo (las compras anuladas sí lo permiten).
+          </p>
           {fields.length === 0 && (
             <p className="text-sm text-muted">Sin proveedores asociados. Puedes agregarlos ahora o después.</p>
           )}
           {fields.map((f, i) => {
             const err = errors.proveedores?.[i];
+            const valorActual = Number(proveedoresForm?.[i]?.id_proveedor) || 0;
+            const opciones = opcionesProveedor(proveedores, valorActual);
             return (
               <div key={f.id} className="grid items-start gap-4 md:grid-cols-[1fr_1fr_auto]">
                 <Field
@@ -270,34 +318,54 @@ export function ProductoForm({
                   required
                   error={err?.id_proveedor?.message}
                 >
-                  <Select id={`prov-${i}`} disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} aria-invalid={!!err?.id_proveedor} {...register(`proveedores.${i}.id_proveedor`, num)}>
+                  <Select
+                    id={`prov-${i}`}
+                    aria-invalid={!!err?.id_proveedor}
+                    {...register(`proveedores.${i}.id_proveedor`, num)}
+                  >
                     <option value={0}>Selecciona un proveedor…</option>
-                    {proveedores.map((p) => (
-                      <option key={p.id_proveedor} value={p.id_proveedor}>{p.nombre}</option>
+                    {opciones.map((p) => (
+                      <option
+                        key={p.id_proveedor}
+                        value={p.id_proveedor}
+                        disabled={p.estado === "inactivo"}
+                        title={
+                          p.estado === "inactivo"
+                            ? "Proveedor inactivo: solo se conserva la asociación existente"
+                            : undefined
+                        }
+                      >
+                        {p.nombre}
+                        {p.estado === "inactivo" ? " (inactivo)" : ""}
+                      </option>
                     ))}
                   </Select>
                 </Field>
                 <Field label="Precio de compra (S/)" htmlFor={`pc-${i}`} required error={err?.precio_compra?.message}>
-                  <Input id={`pc-${i}`} type="number" min={0} step={0.01} className="font-mono" disabled={soloCamposBasicos} aria-disabled={soloCamposBasicos} aria-invalid={!!err?.precio_compra} {...register(`proveedores.${i}.precio_compra`, num)} />
+                  <Input
+                    id={`pc-${i}`}
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    className="font-mono"
+                    aria-invalid={!!err?.precio_compra}
+                    {...register(`proveedores.${i}.precio_compra`, num)}
+                  />
                 </Field>
-                {!soloCamposBasicos && (
-                  <Button
-                    variant="secondary"
-                    className="mt-6 px-3"
-                    onClick={() => remove(i)}
-                    aria-label={`Quitar proveedor ${i + 1}`}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
+                <Button
+                  variant="secondary"
+                  className="mt-6 px-3"
+                  onClick={() => remove(i)}
+                  aria-label={`Quitar proveedor ${i + 1}`}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
               </div>
             );
           })}
-          {!soloCamposBasicos && (
-            <Button variant="secondary" onClick={() => append({ id_proveedor: 0, precio_compra: 0 })}>
-              <Plus className="size-4" /> Asociar otro proveedor
-            </Button>
-          )}
+          <Button variant="secondary" onClick={() => append({ id_proveedor: 0, precio_compra: 0 })}>
+            <Plus className="size-4" /> Asociar otro proveedor
+          </Button>
         </FormSection>
 
         <div className="flex justify-end gap-3 border-t border-border pt-6">
