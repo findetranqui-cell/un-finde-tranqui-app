@@ -14,7 +14,6 @@ import { getProductosActivos } from "./data";
 import type { ProductoConCategoria } from "./types";
 
 const ZONA = "America/Lima";
-const DIA_MS = 24 * 60 * 60 * 1000;
 
 export type FormaPago = "efectivo" | "tarjeta" | "yape_plin" | "transferencia";
 

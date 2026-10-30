@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { RefreshCw, ShoppingCart, TrendingUp } from "lucide-react";
 import type { ProductoMasVendido } from "@/lib/types";
 import { cn, formatNumber, formatSoles, nivelStock } from "@/lib/utils";
