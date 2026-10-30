@@ -62,6 +62,8 @@ Esa carpeta es la única fuente de verdad: no hay scripts SQL sueltos fuera de a
 | `20261012000000_crear_ventas_salida.sql` | Ventas con stock, SUNAT, edición, anulación y auditoría. |
 | `20261023000000_sugerencias_compra.sql` | RPC de lectura para sugerencias de compra (UT-247). |
 | `20261023000001_ventas_por_producto.sql` | RPC de lectura para el top de más vendidos (UT-247). |
+| `20261030000000_producto_proveedores_atomicos.sql` | RPC atómica que aplica diff de proveedores al editar un producto (UT-27). |
+| `20261031000000_producto_proveedores_nombre_mensaje.sql` | Reemplaza la RPC anterior con nombres de proveedor en los mensajes de error. |
 
 Ver **`supabase/README.md`** para el detalle de cada archivo, cómo aplicarlas, cómo crear usuarios y cómo extender los roles.
 
@@ -114,7 +116,7 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 | GET | `/api/productos` | Lista paginada (`pagina`, `limite`, `busqueda`, `id_categoria`, `estado`) | UT-57 |
 | POST | `/api/productos` | Registra producto con proveedores. 201 OK, 400 inválido, 401 sin sesión | UT-54 |
 | GET | `/api/productos/:id` | Detalle con proveedores | UT-58 |
-| PUT | `/api/productos/:id` | Modifica producto (el stock no cambia aquí) | UT-68 |
+| PUT | `/api/productos/:id` | Modifica producto y sus asociaciones de proveedores. 200 OK, 400 (validación, proveedor inactivo, desasociación bloqueada), 404 (producto inexistente), 409 (asociación duplicada) | UT-68, UT-27 |
 | PATCH | `/api/productos/:id/estado` | Cambia solo el estado (activo/inactivo) | UT-71 |
 | GET | `/api/entradas` | Historial de compras documentadas | Inventario |
 | POST | `/api/entradas` | Registra compra, detalle y actualización transaccional de stock | Inventario |
@@ -140,6 +142,7 @@ para registrar y actualizar stock en una sola transacción.
 - **Éxito:** `{ data, mensaje }` con el código 201 (creación) o 200 (actualización).
 - Los mensajes de error que devuelve el backend son **de dominio** (aptos para mostrar en el toast del formulario). Los detalles técnicos quedan en el log del servidor.
 - Los endpoints de **solo lectura** nuevos (`/api/compras-sugeridas/sugerencias` y `/api/dashboard/productos-mas-vendidos`) devuelven `{ data }` sin `mensaje` y mapean los `RAISE EXCEPTION` de PostgreSQL (código `P0001`) a HTTP 400 con el mensaje tal cual, porque están redactados para el usuario final.
+- **RPCs que identifican al responsable** (leen `auth.uid()` internamente, como `actualizar_producto_con_proveedores`, `registrar_entrada`, `registrar_venta`): los endpoints que las llaman usan **`clienteSesionBackend()`** (conserva el JWT) y no `clienteBackend()` (que puede devolver el admin client con `SERVICE_ROLE_KEY` y sin sesión). Este patrón se aplica en `entradas.ts`, `ventas.ts` y `productos/[id]/route.ts` desde UT-27.
 
 ### Verificación manual
 
@@ -168,6 +171,25 @@ y el endpoint deben rechazarlos.
      el stock sube y se registran los movimientos. La compra aparece en `/entradas`
      como cualquier otra; no lleva marca de "sugerida" (decisión de la HU).
    - Repite con otro proveedor: cada compra es independiente porque **una compra = un proveedor**.
+7. **UT-27 · Asociar proveedores a productos** — verifica los 5 criterios:
+   - **CA1 (asociación)**: abre la ficha de edición de un producto (`/productos/[id]/editar`),
+     clic en **"Asociar otro proveedor"**, elige uno activo, escribe el precio de compra y guarda.
+     Debe persistir 1 fila en `producto_proveedor` y 1 fila en `auditoria` con `accion='crear'`.
+   - **CA2 (varios)**: añade un segundo proveedor. La ficha muestra ambos; la columna
+     "Proveedor" en `/productos` los concatena.
+   - **CA3 (duplicado)**: intenta asociar el mismo proveedor dos veces en el mismo
+     formulario → error de validación. En dos pestañas abiertas a la vez, guarda primero
+     una → la segunda recibe 409 "Ya existe una asociación con ese proveedor".
+   - **CA4 (desasociación)**: quita un proveedor **sin compras registradas** → se elimina
+     de BD + auditoría `anular`. Registra una compra con ese proveedor, intenta quitarlo →
+     400 con el nombre del proveedor en el mensaje. Anula la compra, reintenta → ahora sí funciona.
+   - **CA5 (proveedor inactivo)**: da de baja un proveedor que ya está asociado. En la ficha
+     aparece como `<option disabled>` con sufijo `(inactivo)` y se conserva al guardar
+     sin tocar. Otros proveedores inactivos no aparecen en el selector. Si intentas
+     añadir uno por API directa, recibes 400.
+   - La RPC `actualizar_producto_con_proveedores` corre `FOR UPDATE` sobre el producto
+     y sus filas de `producto_proveedor`, y aplica diff (añadidos / eliminados / cambios
+     de precio) en una sola transacción.
 
 ## Pantallas incluidas
 
@@ -177,7 +199,7 @@ y el endpoint deben rechazarlos.
 | `/dashboard` | 4 KPIs, top 10 más vendidos (con acceso al generador), gráfico 14 días, tabla de reposición | UT-36, UT-38, UT-39, UT-41, UT-247 |
 | `/productos` | Listado con búsqueda, filtros, orden, paginación y exportar CSV | UT-15, UT-18, UT-57 |
 | `/productos/nuevo` | Registro de producto (3 bloques + proveedores) | UT-14, UT-19, UT-27, UT-28 |
-| `/productos/[id]/editar` | Edición de producto | UT-16, UT-17 |
+| `/productos/[id]/editar` | Edición de producto y asociaciones de proveedores | UT-16, UT-17, UT-27 |
 | `/entradas` | Historial de compras y entradas | Inventario |
 | `/entradas/nueva` | Compra con proveedor, documento y detalle de productos | Inventario |
 | `/entradas/:id` | Detalle, auditoría visible y anulación con reversión | Inventario |
@@ -211,6 +233,15 @@ Suites relacionadas con UT-247:
 - `tests/api-dashboard-productos-mas-vendidos.test.ts` — top N del dashboard.
 - `tests/api-entradas-otro-documento.test.ts` — regresión del contrato `tipo_documento='otro'` que usa el generador.
 
+Suites relacionadas con UT-27:
+
+- `tests/api-productos-proveedores.test.ts` — cubre los 5 criterios de aceptación,
+  validaciones Zod, mapeo de errores `P0001`/`23505`/`PGRST202` y el guard defensivo
+  de `POST /api/productos` (creación A1). No ejecuta la RPC SQL (eso queda cubierto
+  por el checklist manual de la sección "Verificación manual", paso 7).
+- `tests/api-producto-detalle.test.ts` — ajustado para reflejar el uso de
+  `clienteSesionBackend` en el `PUT`.
+
 ## Variables de entorno
 
 No se suben claves reales al repositorio. La variable `SUPABASE_SERVICE_ROLE_KEY` es
@@ -229,6 +260,16 @@ validación Zod compartida (`src/lib/validations.ts`) y lógica de dominio en
 - **Contrato de retorno:** `src/lib/resultado.ts` define el tipo `Resultado<T>` que
 usan todos los módulos de dominio. Los helpers compartidos (por ejemplo
 `clienteBackend()`) viven en `src/lib/supabase/backend.ts`.
+- **Asociación de proveedores a productos (UT-27):** el `PUT /api/productos/:id`
+mantiene el contrato *replace-all* (recibe el producto completo y su array de
+proveedores), pero internamente viaja a la RPC `actualizar_producto_con_proveedores`
+(`SECURITY DEFINER`, transaccional). La RPC bloquea el producto y sus filas actuales
+de `producto_proveedor` con `FOR UPDATE`, calcula el diff (añadidos / eliminados /
+cambios de precio), rechaza añadir proveedores inactivos, rechaza quitar pares con
+compras registradas (las anuladas no cuentan) y deja una fila en `auditoria` por
+cada cambio. La creación (`POST /api/productos`) sigue gestionando la asociación
+en TypeScript con un guard defensivo (`guardarProveedores(..., soloActivos=true)`),
+porque en alta no hay pares previos ni compras que bloqueen.
 - **Compras:** formulario → `/api/entradas` → RPC `registrar_entrada`; calcula totales,
   bloquea productos con `FOR UPDATE`, actualiza stock y registra auditoría en una
   sola transacción. La **compra sugerida** reutiliza este mismo endpoint con
@@ -254,3 +295,7 @@ añadir roles nuevos.
 Si el equipo prefiere shadcn/ui, se pueden reemplazar uno por uno sin tocar las pantallas.
 - Las validaciones del cliente también existen en la base de datos/RPC; el cliente
 solo mejora la experiencia.
+- **`PUT /api/productos/:id` y `POST /api/productos` usan clientes distintos** por
+una razón funcional: el `PUT` invoca una RPC que lee `auth.uid()` y necesita el JWT
+(`clienteSesionBackend`); el `POST` no (`clienteBackend` o admin client funcionan igual).
+El mismo criterio ya regía para `entradas.ts` y `ventas.ts`.
