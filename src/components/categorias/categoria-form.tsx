@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { categoriaSchema, type CategoriaFormInput, type CategoriaInput } from "@/lib/validations";
 import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notificaciones";
-import { Field, FormSection, Input, Select } from "@/components/ui/field";
+import { Field, FormSection, Input } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -16,7 +16,15 @@ const VACIO: CategoriaFormInput = {
   estado: "activo",
 };
 
-/** UT-9 (registrar) y UT-11 (modificar): mismo formulario, distinto modo. */
+/**
+ * UT-9 (registrar) y UT-11 (modificar): mismo formulario, distinto modo.
+ *
+ * El estado ya no se edita aquí: solo cambia por el flujo de baja /
+ * reactivación desde la tabla (`PATCH /api/categorias/:id`). Se mantiene
+ * un `<input type="hidden">` para que RHF y el resolver de Zod tengan
+ * siempre un valor en `estado`, y el endpoint PUT lo ignora porque usa
+ * `categoriaUpdateSchema` (sin `estado`).
+ */
 export function CategoriaForm({
   categoria,
   idCategoria,
@@ -84,16 +92,6 @@ export function CategoriaForm({
             <Field label="Nombre" htmlFor="nombre" required error={errors.nombre?.message}>
               <Input id="nombre" placeholder="Ej: Vino" aria-invalid={!!errors.nombre} {...register("nombre")} />
             </Field>
-            {editando ? (
-              <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-                <Select id="estado" {...register("estado")}>
-                  <option value="activo">Activo</option>
-                  <option value="inactivo">Inactivo</option>
-                </Select>
-              </Field>
-            ) : (
-              <input type="hidden" value="activo" {...register("estado")} />
-            )}
             <div className="md:col-span-2">
               <Field
                 label="Descripción"
@@ -105,6 +103,13 @@ export function CategoriaForm({
               </Field>
             </div>
           </div>
+          {/*
+            El estado no se edita desde el formulario. Solo cambia por el
+            flujo de baja / reactivación (PATCH). Este hidden mantiene el
+            valor para que Zod y RHF no fallen, y el PUT lo ignora porque
+            usa `categoriaUpdateSchema` (sin `estado`).
+          */}
+          <input type="hidden" {...register("estado")} />
         </FormSection>
 
         <div className="flex justify-end gap-3 border-t border-border pt-6">
