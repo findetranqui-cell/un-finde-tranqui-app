@@ -2,14 +2,22 @@
  *   GET   /api/proveedores/:id → un proveedor
  *   PUT   /api/proveedores/:id → modifica un proveedor
  *   PATCH /api/proveedores/:id → baja/reactivación con motivo { estado, motivo? }
+ *   DELETE /api/proveedores/:id → elimina si no tiene productos asociados
+ *
+ * Fix de cliente Supabase: la RPC `cambiar_estado_proveedor` es SECURITY DEFINER
+ * y valida `auth.uid()`. Todos los handlers usan `clienteSesionBackend()` por
+ * consistencia con el patrón del proyecto (ver UT-27 en `productos/[id]/route.ts`).
+ * Con `clienteBackend()` (que puede devolver el admin client si hay
+ * `SUPABASE_SERVICE_ROLE_KEY`) el PATCH fallaría con "Solo un administrador
+ * activo…" aunque el usuario sí lo sea.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/lib/supabase/config";
+import { clienteSesionBackend } from "@/lib/supabase/backend";
 import {
   actualizarProveedor,
   cambiarEstadoProveedor,
-  clienteBackend,
   eliminarProveedor,
   getProveedor,
   getMotivoBajaProveedor,
@@ -71,7 +79,7 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Proveedor actualizado (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteBackend();
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
   const res = await actualizarProveedor(cliente.data, id, validado.data);
@@ -95,7 +103,8 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Estado cambiado (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteBackend();
+  // FIX: clienteSesionBackend() — la RPC cambiar_estado_proveedor necesita auth.uid().
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
   const res = validado.data.motivo
@@ -108,10 +117,6 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   return NextResponse.json({ data: res.data, mensaje: `Proveedor ${texto} correctamente` });
 }
 
-/**
- * DELETE /api/proveedores/:id
- *   Elimina un proveedor. Solo si no tiene productos/precios asociados.
- */
 export async function DELETE(_req: NextRequest, ctx: Ctx) {
   const id = idValido((await ctx.params).id);
   if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
@@ -120,7 +125,7 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Proveedor eliminado (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteBackend();
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
   const res = await eliminarProveedor(cliente.data, id);
