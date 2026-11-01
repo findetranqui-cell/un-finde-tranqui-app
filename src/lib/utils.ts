@@ -43,3 +43,23 @@ export function ahoraLocal() {
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
 }
+
+/**
+ * Resuelve el motivo final de una baja o anulación a partir de la opción
+ * elegida en el select y del texto libre escrito para "Otros".
+ *
+ * Regla confirmada con el equipo (Opción A del plan):
+ *   - "Otros" → se guarda el texto libre recortado.
+ *   - Cualquier otra opción → se guarda la opción tal cual.
+ *
+ * No se añade prefijo ni se concatena la opción al texto libre. Si el
+ * texto libre viene vacío (caso inválido, debería haberlo bloqueado el
+ * schema), el llamador recibirá `""` y su propio schema lo rechazará.
+ *
+ * Vive en utils (y no en validations) porque es una transformación de
+ * presentación: el schema de Zod solo valida `motivo: string`, y el modal
+ * compartido es quien aplica esta regla antes del fetch.
+ */
+export function motivoFinal(opcion: string, texto: string): string {
+  return opcion === "Otros" ? texto.trim() : opcion;
+}
