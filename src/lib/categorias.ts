@@ -16,11 +16,25 @@
  * técnicos de PostgreSQL. `errorBD` traduce los códigos conocidos a un
  * mensaje de dominio apto para mostrar en un toast (UT-78) y registra el
  * detalle original en el log del servidor para poder diagnosticar.
+ *
+ * Estado de categoría:
+ *   El `PUT /api/categorias/:id` NO toca el estado (usa `CategoriaUpdateInput`).
+ *   El `PATCH /api/categorias/:id` lo cambia vía la RPC
+ *   `cambiar_estado_categoria` (migración 20261101000000), que exige un
+ *   motivo de ≥5 caracteres al dar de baja y registra el cambio en
+ *   `auditoria` en la misma transacción.
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Resultado } from "./resultado";
-import { categoriaSchema, estadoCategoriaSchema, type CategoriaInput } from "./validations";
+import {
+  categoriaSchema,
+  categoriaUpdateSchema,
+  estadoCategoriaSchema,
+  type CategoriaInput,
+  type CategoriaUpdateInput,
+  type EstadoCategoriaInput,
+} from "./validations";
 import type { Categoria } from "./types";
 import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
@@ -40,7 +54,7 @@ export async function getCategoria(id: number): Promise<Categoria | null> {
   return data as Categoria | null;
 }
 
-/** UT-75: valida el cuerpo de la petición con el mismo schema del formulario. */
+/** UT-75: valida el cuerpo del POST /api/categorias (incluye `estado`). */
 export function validarCategoria(body: unknown): Resultado<CategoriaInput> {
   const parsed = categoriaSchema.safeParse(body);
   if (!parsed.success) {
@@ -54,8 +68,33 @@ export function validarCategoria(body: unknown): Resultado<CategoriaInput> {
   return { ok: true, status: 200, data: parsed.data };
 }
 
-/** Valida el cuerpo de estado usado por PATCH /api/categorias/[id]. */
-export function validarEstado(body: unknown): Resultado<{ estado: EstadoCategoria }> {
+/**
+ * Valida el cuerpo del PUT /api/categorias/:id.
+ *
+ * Usa `categoriaUpdateSchema` (sin `estado`) a propósito: el estado solo
+ * cambia por el flujo de baja/reactivación (PATCH). Si el cliente envía
+ * `estado` en el PUT, se ignora.
+ */
+export function validarCategoriaUpdate(body: unknown): Resultado<CategoriaUpdateInput> {
+  const parsed = categoriaUpdateSchema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: 400,
+      error: parsed.error.issues[0]?.message ?? "Datos inválidos",
+      detalles: parsed.error.issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
+    };
+  }
+  return { ok: true, status: 200, data: parsed.data };
+}
+
+/**
+ * Valida el cuerpo del PATCH /api/categorias/:id.
+ *
+ * El schema exige `motivo` (≥5 caracteres) cuando `estado === "inactivo"`;
+ * al reactivar no se requiere motivo.
+ */
+export function validarEstado(body: unknown): Resultado<EstadoCategoriaInput> {
   const parsed = estadoCategoriaSchema.safeParse(body);
   if (!parsed.success) {
     return {
@@ -84,6 +123,10 @@ type ErrorBD = {
  *     mostrarse tal cual en el toast de UT-78.
  *   * El detalle técnico original se registra SIEMPRE en el log del servidor
  *     con el contexto de la operación que falló, para poder diagnosticar.
+ *   * P0001 (RAISE EXCEPTION de nuestras RPC, p. ej. cambiar_estado_categoria)
+ *     viene ya redactado en español para el usuario final → 400 con el texto
+ *     tal cual. Sin esto, un motivo inválido o un "ya en ese estado" se
+ *     degradaría a 500 genérico.
  *   * Los errores desconocidos se degradan a un mensaje genérico en el
  *     cliente y a un log con el mensaje crudo en el servidor.
  */
@@ -93,13 +136,16 @@ function errorBD(e: ErrorBD, contexto: string): Resultado<never> {
     JSON.stringify({ message: e.message, code: e.code, details: e.details, hint: e.hint }),
   );
 
+  if (e.code === "P0001") {
+    return { ok: false, status: 400, error: e.message };
+  }
   if (e.code === "23505") {
     return { ok: false, status: 409, error: "Ya existe una categoría con ese nombre" };
   }
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para realizar esta operación" };
   }
-  if (e.code === "PGRST205" || e.code === "42P01") {
+  if (e.code === "PGRST202" || e.code === "PGRST205" || e.code === "42P01") {
     return {
       ok: false,
       status: 500,
@@ -158,11 +204,16 @@ export async function crearCategoria(
   return { ok: true, status: 201, data: { id_categoria: data.id_categoria as number } };
 }
 
-/** Actualiza una categoría sin permitir duplicados normalizados. */
+/**
+ * Actualiza nombre y descripción de una categoría.
+ *
+ * No toca el estado: `CategoriaUpdateInput` excluye ese campo por diseño.
+ * El estado se cambia solo por `cambiarEstadoCategoria()` (PATCH → RPC).
+ */
 export async function actualizarCategoria(
   supabase: SupabaseClient,
   id: number,
-  input: CategoriaInput,
+  input: CategoriaUpdateInput,
 ): Promise<Resultado<{ id_categoria: number }>> {
   const disponible = await nombreDisponible(supabase, input.nombre, id);
   if (!disponible.ok) return disponible;
@@ -178,18 +229,43 @@ export async function actualizarCategoria(
   return { ok: true, status: 200, data: { id_categoria: id } };
 }
 
-/** Cambia únicamente el estado de una categoría. */
+/**
+ * Cambia únicamente el estado de una categoría.
+ *
+ * Llama a la RPC `cambiar_estado_categoria` (SECURITY DEFINER, transaccional)
+ * que en una sola operación:
+ *   - bloquea la fila (FOR UPDATE),
+ *   - rechaza dejar el estado igual ("ya se encuentra en ese estado"),
+ *   - exige `motivo` ≥5 caracteres al dar de baja,
+ *   - actualiza `categoria.estado` y `updated_at`,
+ *   - inserta una fila en `auditoria` con el motivo y el cambio.
+ *
+ * Los errores de dominio de la RPC (P0001) se devuelven como 400 conservando
+ * el mensaje, igual que en productos y proveedores.
+ */
 export async function cambiarEstadoCategoria(
   supabase: SupabaseClient,
   id: number,
   estado: EstadoCategoria,
+  motivo = "",
 ): Promise<Resultado<{ id_categoria: number; estado: EstadoCategoria }>> {
-  const { data, error } = await supabase
-    .from("categoria")
-    .update({ estado, updated_at: new Date().toISOString() })
-    .eq("id_categoria", id)
-    .select("id_categoria");
+  const { data, error } = await supabase.rpc("cambiar_estado_categoria", {
+    p_id_categoria: id,
+    p_estado: estado,
+    p_motivo: motivo.trim() || null,
+  });
   if (error) return errorBD(error, "cambiarEstadoCategoria");
-  if (!data || data.length === 0) return { ok: false, status: 404, error: "La categoría no existe" };
-  return { ok: true, status: 200, data: { id_categoria: id, estado } };
+  if (!data || typeof data !== "object") {
+    return { ok: false, status: 404, error: "La categoría no existe" };
+  }
+
+  const resultado = data as { id_categoria?: number; estado?: EstadoCategoria };
+  if (!resultado.id_categoria || !resultado.estado) {
+    return { ok: false, status: 500, error: "No se pudo actualizar el estado" };
+  }
+  return {
+    ok: true,
+    status: 200,
+    data: { id_categoria: resultado.id_categoria, estado: resultado.estado },
+  };
 }
