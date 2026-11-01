@@ -2,12 +2,22 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { estadoProductoSchema } from "@/lib/validations";
-import { Modal } from "@/components/ui/modal";
+import { MOTIVOS_BAJA_PRODUCTO } from "@/lib/validations";
+import { MotivoModal } from "@/components/shared/motivo-modal";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, Textarea } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
 
+/**
+ * Botón "Dar de baja" / "Reactivar" de un producto.
+ *
+ * Fase 6:
+ *   - Baja → `MotivoModal` compartido con el catálogo `MOTIVOS_BAJA_PRODUCTO`
+ *     (select + "Otros" → textarea). La validación del motivo (≥5 chars) la
+ *     hace el modal; el backend la repite por seguridad.
+ *   - Reactivar → modal de confirmación simple (sin pedir motivo), igual que
+ *     hoy. Se mantiene el aviso "El producto volverá a estar disponible…".
+ */
 export function CambiarEstadoProductoButton({
   idProducto,
   nombre,
@@ -20,13 +30,11 @@ export function CambiarEstadoProductoButton({
   onSuccess?: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const [motivo, setMotivo] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const darDeBaja = estado === "activo";
 
   function abrir() {
-    setMotivo("");
     setError(null);
     setAbierto(true);
   }
@@ -35,30 +43,45 @@ export function CambiarEstadoProductoButton({
     if (!cargando) setAbierto(false);
   }
 
-  async function confirmar() {
-    const validado = estadoProductoSchema.safeParse({
-      estado: darDeBaja ? "inactivo" : "activo",
-      motivo: darDeBaja ? motivo : "",
+  /**
+   * Llamado por `MotivoModal` al confirmar la baja. Si falla, lanza un
+   * `Error` que el propio modal muestra inline; si resuelve, el modal se
+   * cierra solo y se llama a `onSuccess`.
+   */
+  async function confirmarBaja(motivo: string) {
+    const res = await fetch(`/api/productos/${idProducto}/estado`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado: "inactivo", motivo }),
     });
-    if (!validado.success) {
-      setError(validado.error.issues[0]?.message ?? "Motivo inválido");
-      return;
+    const json: { error?: string; mensaje?: string } = await res
+      .json()
+      .catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error ?? `Error ${res.status} al dar de baja el producto`);
     }
+    toast.success(json.mensaje ?? "Producto dado de baja");
+    onSuccess?.();
+  }
 
+  /** Reactivación: sin motivo, sin `MotivoModal`; modal simple de confirmación. */
+  async function confirmarReactivar() {
     setCargando(true);
     setError(null);
     try {
-      const respuesta = await fetch(`/api/productos/${idProducto}/estado`, {
+      const res = await fetch(`/api/productos/${idProducto}/estado`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(validado.data),
+        body: JSON.stringify({ estado: "activo", motivo: "" }),
       });
-      const json: { error?: string; mensaje?: string } = await respuesta.json().catch(() => ({}));
-      if (!respuesta.ok) {
-        setError(json.error ?? "No se pudo actualizar el estado del producto");
+      const json: { error?: string; mensaje?: string } = await res
+        .json()
+        .catch(() => ({}));
+      if (!res.ok) {
+        setError(json.error ?? "No se pudo reactivar el producto");
         return;
       }
-      toast.success(json.mensaje ?? (darDeBaja ? "Producto dado de baja" : "Producto reactivado"));
+      toast.success(json.mensaje ?? "Producto reactivado");
       setAbierto(false);
       onSuccess?.();
     } catch {
@@ -78,52 +101,50 @@ export function CambiarEstadoProductoButton({
         {darDeBaja ? "Dar de baja" : "Reactivar"}
       </button>
 
-      {abierto && (
+      {abierto && darDeBaja && (
+        <MotivoModal
+          titulo="Dar de baja producto"
+          descripcion={
+            <div className="space-y-2">
+              <p>
+                Producto: <strong>{nombre}</strong>
+              </p>
+              <p>
+                El producto dejará de aparecer al registrar ventas. El cambio quedará
+                registrado en el historial.
+              </p>
+            </div>
+          }
+          motivos={MOTIVOS_BAJA_PRODUCTO}
+          etiquetaMotivo="Motivo de la baja"
+          textoConfirmar="Dar de baja"
+          tonoBoton="danger"
+          onConfirmar={confirmarBaja}
+          onClose={() => setAbierto(false)}
+        />
+      )}
+
+      {abierto && !darDeBaja && (
         <Modal
-          titulo={darDeBaja ? "Dar de baja producto" : "Reactivar producto"}
+          titulo="Reactivar producto"
           onClose={cerrar}
           footer={
             <>
               <Button variant="secondary" onClick={cerrar} disabled={cargando}>Cancelar</Button>
-              <Button variant={darDeBaja ? "danger" : "primary"} onClick={confirmar} disabled={cargando}>
-                {cargando ? "Guardando…" : darDeBaja ? "Dar de baja" : "Reactivar"}
+              <Button variant="primary" onClick={confirmarReactivar} disabled={cargando}>
+                {cargando ? "Guardando…" : "Reactivar"}
               </Button>
             </>
           }
         >
           <div className="space-y-4">
-            <Alert tone={darDeBaja ? "warning" : "info"} title={darDeBaja ? "Antes de continuar" : "Reactivar producto"}>
-              {darDeBaja ? (
-                <p>El producto dejará de aparecer al registrar ventas. El cambio quedará registrado en el historial.</p>
-              ) : (
-                <p>El producto volverá a estar disponible para las operaciones del inventario.</p>
-              )}
+            <Alert tone="info" title="Reactivar producto">
+              El producto volverá a estar disponible para las operaciones del inventario.
             </Alert>
-            <p className="text-sm text-slate-700">Producto: <strong>{nombre}</strong></p>
-            {darDeBaja && (
-              <>
-                <Field
-                  label="Motivo de la baja"
-                  htmlFor="motivo-baja-producto"
-                  required
-                  error={error ?? undefined}
-                  hint={!error ? "Mínimo 5 caracteres." : undefined}
-                >
-                  <Textarea
-                    id="motivo-baja-producto"
-                    value={motivo}
-                    onChange={(e) => { setMotivo(e.target.value); if (error) setError(null); }}
-                    maxLength={255}
-                    rows={3}
-                    placeholder="Ej: Producto descontinuado, dañado o fuera de catálogo…"
-                    autoFocus
-                    aria-invalid={!!error}
-                  />
-                </Field>
-                <p className="text-right text-xs text-muted">{motivo.trim().length}/255</p>
-              </>
-            )}
-            {!darDeBaja && error && <p className="text-sm text-danger" role="alert">{error}</p>}
+            <p className="text-sm text-slate-700">
+              Producto: <strong>{nombre}</strong>
+            </p>
+            {error && <p className="text-sm text-danger" role="alert">{error}</p>}
           </div>
         </Modal>
       )}
