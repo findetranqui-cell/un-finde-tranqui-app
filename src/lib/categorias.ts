@@ -20,13 +20,18 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Resultado } from "./resultado";
-import { categoriaSchema, estadoCategoriaSchema, type CategoriaInput } from "./validations";
+import {
+  categoriaSchema,
+  estadoCategoriaSchema,
+  type CategoriaInput,
+  type EstadoCategoriaInput,
+} from "./validations";
 import type { Categoria } from "./types";
 import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
 import * as mock from "./mock-data";
 
-export { clienteBackend } from "./supabase/backend";
+export { clienteBackend, clienteSesionBackend } from "./supabase/backend";
 
 const COLUMNAS = "id_categoria, nombre, descripcion, estado";
 type EstadoCategoria = Categoria["estado"];
@@ -55,7 +60,7 @@ export function validarCategoria(body: unknown): Resultado<CategoriaInput> {
 }
 
 /** Valida el cuerpo de estado usado por PATCH /api/categorias/[id]. */
-export function validarEstado(body: unknown): Resultado<{ estado: EstadoCategoria }> {
+export function validarEstado(body: unknown): Resultado<EstadoCategoriaInput> {
   const parsed = estadoCategoriaSchema.safeParse(body);
   if (!parsed.success) {
     return {
@@ -96,13 +101,17 @@ function errorBD(e: ErrorBD, contexto: string): Resultado<never> {
   if (e.code === "23505") {
     return { ok: false, status: 409, error: "Ya existe una categoría con ese nombre" };
   }
-  if (e.code === "23503") {
-    // UT-297: la FK producto → categoría impide borrar si aún hay productos.
-    return {
-      ok: false,
-      status: 409,
-      error: "No se puede dar de baja: la categoría tiene productos asociados. Puedes desactivarla.",
-    };
+  if (e.code === "P0001") {
+    // UT-297: excepciones de negocio de la RPC cambiar_estado_categoria
+    // (ya vienen en español: "La categoría no existe", motivo corto, etc.).
+    const status = e.message.includes("no existe")
+      ? 404
+      : e.message.includes("administrador")
+        ? 403
+        : e.message.includes("motivo")
+          ? 400
+          : 409;
+    return { ok: false, status, error: e.message };
   }
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para realizar esta operación" };
@@ -186,57 +195,48 @@ export async function actualizarCategoria(
   return { ok: true, status: 200, data: { id_categoria: id } };
 }
 
-/**
- * UT-297: da de baja (elimina) una categoría.
- *
- * Regla de negocio: solo se puede dar de baja una categoría que no tenga
- * productos asociados (activos o inactivos), para no dejar productos sin
- * categoría ni romper el historial. Si tiene productos se responde 409 y se
- * sugiere desactivarla (UT-13), que es reversible.
- *
- * La FK producto.id_categoria es la garantía final: si otro usuario crea un
- * producto entre el conteo y el borrado, la BD devuelve 23503 y errorBD lo
- * traduce al mismo 409.
- */
-export async function darDeBajaCategoria(
-  supabase: SupabaseClient,
-  id: number,
-): Promise<Resultado<{ id_categoria: number }>> {
-  const { count, error: errorConteo } = await supabase
-    .from("producto")
-    .select("id_producto", { count: "exact", head: true })
-    .eq("id_categoria", id);
-  if (errorConteo) return errorBD(errorConteo, "darDeBajaCategoria:conteo");
-  if ((count ?? 0) > 0) {
-    return {
-      ok: false,
-      status: 409,
-      error: `No se puede dar de baja: la categoría tiene ${count} producto(s) asociados. Puedes desactivarla.`,
-    };
-  }
-
+/** UT-297: razón de la baja más reciente, para mostrarla al reactivar. */
+export async function getMotivoBajaCategoria(id: number): Promise<string | null> {
+  if (!supabaseConfigurado) return null;
+  const supabase = await createClient();
   const { data, error } = await supabase
-    .from("categoria")
-    .delete()
-    .eq("id_categoria", id)
-    .select("id_categoria");
-  if (error) return errorBD(error, "darDeBajaCategoria");
-  if (!data || data.length === 0) return { ok: false, status: 404, error: "La categoría no existe" };
-  return { ok: true, status: 200, data: { id_categoria: id } };
+    .from("auditoria")
+    .select("detalle")
+    .eq("tabla", "categoria")
+    .eq("id_registro", id)
+    .eq("accion", "baja")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const detalle = data?.detalle;
+  if (!detalle || typeof detalle !== "object" || Array.isArray(detalle)) return null;
+  const motivo = (detalle as Record<string, unknown>).motivo;
+  return typeof motivo === "string" && motivo.trim() ? motivo : null;
 }
 
-/** Cambia únicamente el estado de una categoría. */
+/**
+ * UT-297: da de baja (estado inactivo, con motivo) o reactiva una categoría.
+ *
+ * Usa la RPC cambiar_estado_categoria, que valida, cambia el estado y deja el
+ * registro en auditoria en una sola transacción. Necesita un cliente con la
+ * sesión del usuario (clienteSesionBackend) porque la RPC usa auth.uid().
+ */
 export async function cambiarEstadoCategoria(
   supabase: SupabaseClient,
   id: number,
   estado: EstadoCategoria,
+  motivo = "",
 ): Promise<Resultado<{ id_categoria: number; estado: EstadoCategoria }>> {
-  const { data, error } = await supabase
-    .from("categoria")
-    .update({ estado, updated_at: new Date().toISOString() })
-    .eq("id_categoria", id)
-    .select("id_categoria");
+  const { data, error } = await supabase.rpc("cambiar_estado_categoria", {
+    p_id_categoria: id,
+    p_estado: estado,
+    p_motivo: motivo.trim() || null,
+  });
   if (error) return errorBD(error, "cambiarEstadoCategoria");
-  if (!data || data.length === 0) return { ok: false, status: 404, error: "La categoría no existe" };
-  return { ok: true, status: 200, data: { id_categoria: id, estado } };
+  const resultado = (data ?? {}) as { id_categoria?: number; estado?: EstadoCategoria };
+  if (!resultado.id_categoria || !resultado.estado) {
+    return { ok: false, status: 500, error: "No se pudo actualizar el estado de la categoría" };
+  }
+  return { ok: true, status: 200, data: { id_categoria: resultado.id_categoria, estado: resultado.estado } };
 }

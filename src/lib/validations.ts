@@ -247,9 +247,21 @@ export const MOTIVOS_AJUSTE = [
 
 // El schema y tipo de categoría se definen junto a los schemas de productos,
 // para que formularios, altas y ediciones compartan exactamente las mismas reglas.
+/** UT-297: dar de baja exige motivo (como UT-248/UT-249); reactivar no. */
 export const estadoCategoriaSchema = z.object({
   estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
+  motivo: z
+    .string()
+    .trim()
+    .max(255, { error: "El motivo no puede superar 255 caracteres" })
+    .optional()
+    .transform((v) => v ?? ""),
+}).superRefine((v, ctx) => {
+  if (v.estado === "inactivo" && v.motivo.length < 5) {
+    ctx.addIssue({ code: "custom", path: ["motivo"], message: "Indica un motivo de al menos 5 caracteres" });
+  }
 });
+export type EstadoCategoriaInput = z.infer<typeof estadoCategoriaSchema>;
 
 // ---------- Proveedor (UT-20, UT-23, UT-26, UT-27, UT-28) ----------
 export const proveedorSchema = z.object({

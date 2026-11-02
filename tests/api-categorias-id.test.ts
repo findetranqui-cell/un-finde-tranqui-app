@@ -1,6 +1,6 @@
 /**
  * UT-11 (modificar categoría) y UT-297 (dar de baja categoría):
- * pruebas de PUT y DELETE /api/categorias/:id.
+ * pruebas de PUT y PATCH /api/categorias/:id y del schema de estado.
  *
  * Solo se sustituyen la sesión y el cliente de Supabase por un doble en
  * memoria; las reglas reales de src/lib/categorias.ts se ejecutan tal cual.
@@ -12,10 +12,14 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   clienteBackend: vi.fn(),
+  clienteSesionBackend: vi.fn(),
   supabaseConfigurado: { valor: true },
 }));
 
-vi.mock("@/lib/supabase/backend", () => ({ clienteBackend: mocks.clienteBackend }));
+vi.mock("@/lib/supabase/backend", () => ({
+  clienteBackend: mocks.clienteBackend,
+  clienteSesionBackend: mocks.clienteSesionBackend,
+}));
 vi.mock("@/lib/supabase/config", () => ({
   get supabaseConfigurado() {
     return mocks.supabaseConfigurado.valor;
@@ -24,7 +28,8 @@ vi.mock("@/lib/supabase/config", () => ({
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
-const { PUT, DELETE } = await import("@/app/api/categorias/[id]/route");
+const { PUT, PATCH } = await import("@/app/api/categorias/[id]/route");
+const { estadoCategoriaSchema } = await import("@/lib/validations");
 
 // -----------------------------------------------------------------------------
 // Doble del cliente: cada cadena .from(tabla)... se registra y, al hacer
@@ -34,9 +39,16 @@ type Op = { metodo: string; args: unknown[] };
 type Llamada = { tabla: string; ops: Op[] };
 type Respuesta = { data?: unknown; count?: number | null; error?: { code?: string; message: string } | null };
 
-function setupCliente(responder: (llamada: Llamada) => Respuesta) {
+type Rpc = { fn: string; args: Record<string, unknown> };
+
+function setupCliente(responder: (llamada: Llamada) => Respuesta, responderRpc?: (rpc: Rpc) => Respuesta) {
   const llamadas: Llamada[] = [];
+  const rpcs: Rpc[] = [];
   const cliente = {
+    async rpc(fn: string, args: Record<string, unknown>) {
+      rpcs.push({ fn, args });
+      return { data: null, error: null, ...responderRpc?.({ fn, args }) };
+    },
     from(tabla: string) {
       const llamada: Llamada = { tabla, ops: [] };
       llamadas.push(llamada);
@@ -53,7 +65,8 @@ function setupCliente(responder: (llamada: Llamada) => Respuesta) {
     },
   };
   mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
-  return llamadas;
+  mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+  return Object.assign(llamadas, { rpcs });
 }
 
 const usa = (l: Llamada, metodo: string) => l.ops.some((o) => o.metodo === metodo);
@@ -124,57 +137,75 @@ describe("PUT /api/categorias/:id (UT-11)", () => {
 });
 
 // -----------------------------------------------------------------------------
-// UT-297: DELETE
+// UT-297: PATCH (dar de baja con motivo / reactivar)
 // -----------------------------------------------------------------------------
-describe("DELETE /api/categorias/:id (UT-297)", () => {
-  it("da de baja una categoría sin productos", async () => {
-    const llamadas = setupCliente((l) =>
-      l.tabla === "producto" ? { count: 0 } : { data: [{ id_categoria: 3 }] },
-    );
-    const res = await DELETE(peticion("DELETE"), parametros("3"));
+describe("PATCH /api/categorias/:id (UT-297)", () => {
+  const exito = ({ args }: Rpc) => ({ data: { id_categoria: args.p_id_categoria, estado: args.p_estado } });
+
+  it("da de baja con motivo usando la RPC con auditoría y el cliente con sesión", async () => {
+    const { rpcs } = setupCliente(() => ({}), exito);
+    const res = await PATCH(peticion("PATCH", { estado: "inactivo", motivo: "  Ya no se vende  " }), parametros("3"));
     expect(res.status).toBe(200);
     expect((await res.json()).mensaje).toBe("Categoría dada de baja correctamente");
-
-    const borrado = llamadas.find((l) => l.tabla === "categoria")!;
-    expect(usa(borrado, "delete")).toBe(true);
-    expect(borrado.ops).toContainEqual({ metodo: "eq", args: ["id_categoria", 3] });
+    expect(rpcs).toEqual([
+      { fn: "cambiar_estado_categoria", args: { p_id_categoria: 3, p_estado: "inactivo", p_motivo: "Ya no se vende" } },
+    ]);
+    expect(mocks.clienteSesionBackend).toHaveBeenCalled();
+    expect(mocks.clienteBackend).not.toHaveBeenCalled();
   });
 
-  it("responde 409 si la categoría tiene productos y no borra", async () => {
-    const llamadas = setupCliente((l) => (l.tabla === "producto" ? { count: 4 } : { data: [] }));
-    const res = await DELETE(peticion("DELETE"), parametros("3"));
+  it("reactiva sin motivo", async () => {
+    const { rpcs } = setupCliente(() => ({}), exito);
+    const res = await PATCH(peticion("PATCH", { estado: "activo" }), parametros("3"));
+    expect(res.status).toBe(200);
+    expect((await res.json()).mensaje).toBe("Categoría reactivada correctamente");
+    expect(rpcs[0].args.p_motivo).toBeNull();
+  });
+
+  it("responde 400 si se da de baja sin motivo, sin llamar a la BD", async () => {
+    const res = await PATCH(peticion("PATCH", { estado: "inactivo", motivo: "x" }), parametros("3"));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Indica un motivo de al menos 5 caracteres");
+    expect(mocks.clienteSesionBackend).not.toHaveBeenCalled();
+  });
+
+  it("traduce las excepciones de la RPC a respuestas claras", async () => {
+    setupCliente(() => ({}), () => ({ error: { code: "P0001", message: "La categoría ya se encuentra en ese estado" } }));
+    let res = await PATCH(peticion("PATCH", { estado: "activo" }), parametros("3"));
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("4 producto(s)");
-    expect(llamadas.some((l) => usa(l, "delete"))).toBe(false);
-  });
+    expect((await res.json()).error).toBe("La categoría ya se encuentra en ese estado");
 
-  it("traduce la violación de FK (23503) a 409", async () => {
-    setupCliente((l) =>
-      l.tabla === "producto" ? { count: 0 } : { error: { code: "23503", message: "fk violation" } },
-    );
-    const res = await DELETE(peticion("DELETE"), parametros("3"));
-    expect(res.status).toBe(409);
-    expect((await res.json()).error).not.toContain("fk");
-  });
-
-  it("responde 404 si la categoría no existe", async () => {
-    setupCliente((l) => (l.tabla === "producto" ? { count: 0 } : { data: [] }));
-    expect((await DELETE(peticion("DELETE"), parametros("99"))).status).toBe(404);
-  });
-
-  it("responde 400 con un id inválido", async () => {
-    expect((await DELETE(peticion("DELETE"), parametros("0"))).status).toBe(400);
+    setupCliente(() => ({}), () => ({ error: { code: "P0001", message: "La categoría no existe" } }));
+    res = await PATCH(peticion("PATCH", { estado: "activo" }), parametros("99"));
+    expect(res.status).toBe(404);
   });
 
   it("responde 401 sin sesión", async () => {
-    mocks.clienteBackend.mockResolvedValue({ ok: false, status: 401, error: "Debes iniciar sesión" });
-    expect((await DELETE(peticion("DELETE"), parametros("3"))).status).toBe(401);
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: false, status: 401, error: "Debes iniciar sesión" });
+    const res = await PATCH(peticion("PATCH", { estado: "inactivo", motivo: "Sin ventas" }), parametros("3"));
+    expect(res.status).toBe(401);
   });
 
   it("en modo datos de prueba no llama a Supabase", async () => {
     mocks.supabaseConfigurado.valor = false;
-    const res = await DELETE(peticion("DELETE"), parametros("3"));
+    const res = await PATCH(peticion("PATCH", { estado: "inactivo", motivo: "Sin ventas" }), parametros("3"));
     expect(res.status).toBe(200);
-    expect(mocks.clienteBackend).not.toHaveBeenCalled();
+    expect(mocks.clienteSesionBackend).not.toHaveBeenCalled();
+  });
+});
+
+describe("estadoCategoriaSchema (UT-297)", () => {
+  it("exige un motivo de al menos 5 caracteres al dar de baja", () => {
+    expect(estadoCategoriaSchema.safeParse({ estado: "inactivo" }).success).toBe(false);
+    expect(estadoCategoriaSchema.safeParse({ estado: "inactivo", motivo: "   ab  " }).success).toBe(false);
+  });
+
+  it("acepta una baja con motivo válido y una reactivación sin motivo", () => {
+    expect(estadoCategoriaSchema.safeParse({ estado: "inactivo", motivo: "Sin ventas" }).success).toBe(true);
+    expect(estadoCategoriaSchema.safeParse({ estado: "activo" }).success).toBe(true);
+  });
+
+  it("rechaza motivos de más de 255 caracteres", () => {
+    expect(estadoCategoriaSchema.safeParse({ estado: "inactivo", motivo: "a".repeat(256) }).success).toBe(false);
   });
 });

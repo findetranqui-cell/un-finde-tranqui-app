@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ArrowUpDown, Search } from "lucide-react";
-import { toast } from "sonner";
 import type { Categoria } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
@@ -11,6 +10,7 @@ import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { EditarCategoriaModal } from "./editar-categoria-modal";
+import { CambiarEstadoCategoriaButton } from "./cambiar-estado-categoria-button";
 
 const POR_PAGINA = 8;
 
@@ -23,7 +23,6 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
   const [estado, setEstado] = useState("todos");
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: "id_categoria", asc: true });
   const [pagina, setPagina] = useState(1);
-  const [procesando, setProcesando] = useState<number | null>(null);
   const [idCategoriaEditando, setIdCategoriaEditando] = useState<number | null>(null);
 
   const filtradas = useMemo(() => {
@@ -47,71 +46,6 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
 
   function ordenarPor(col: Columna) {
     setOrden((o) => ({ col, asc: o.col === col ? !o.asc : true }));
-  }
-
-  // UT-13: activar / desactivar
-  async function cambiarEstado(c: CategoriaConConteo) {
-    const nuevo = c.estado === "activo" ? "inactivo" : "activo";
-    if (
-      nuevo === "inactivo" &&
-      c.productos > 0 &&
-      !window.confirm(
-        `"${c.nombre}" tiene ${c.productos} producto(s). Al desactivarla ya no aparecerá al registrar productos nuevos. ¿Continuar?`,
-      )
-    ) {
-      return;
-    }
-
-    setProcesando(c.id_categoria);
-    try {
-      const res = await fetch(`/api/categorias/${c.id_categoria}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevo }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error("No se pudo cambiar el estado", {
-          description: json.error ?? `Error ${res.status} al cambiar el estado`,
-        });
-        return;
-      }
-      toast.success(nuevo === "activo" ? "Categoría activada" : "Categoría desactivada", {
-        description: c.nombre,
-      });
-      router.refresh();
-    } catch {
-      toast.error("No se pudo conectar con el servidor");
-    } finally {
-      setProcesando(null);
-    }
-  }
-
-  // UT-297: dar de baja (eliminar) solo si no tiene productos asociados
-  async function darDeBaja(c: CategoriaConConteo) {
-    if (c.productos > 0) {
-      toast.warning(
-        `No se puede dar de baja "${c.nombre}": tiene ${c.productos} producto(s) asociados. Puedes desactivarla.`,
-      );
-      return;
-    }
-    if (!window.confirm(`¿Dar de baja la categoría "${c.nombre}"? Esta acción no se puede deshacer.`)) return;
-
-    setProcesando(c.id_categoria);
-    try {
-      const res = await fetch(`/api/categorias/${c.id_categoria}`, { method: "DELETE" });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al dar de baja la categoría`);
-        return;
-      }
-      toast.success(json.mensaje ?? "Categoría dada de baja");
-      router.refresh();
-    } catch {
-      toast.error("No se pudo conectar con el servidor");
-    } finally {
-      setProcesando(null);
-    }
   }
 
   const encabezado = (col: Columna, label: string, alinearDerecha = false) => {
@@ -190,29 +124,14 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
                     Editar
                   </button>
                   <span className="mx-2 text-border">|</span>
-                  <button
-                    onClick={() => cambiarEstado(c)}
-                    disabled={procesando === c.id_categoria}
-                    className={cn(
-                      "hover:underline disabled:opacity-50",
-                      c.estado === "activo" ? "text-danger" : "text-brand hover:text-brand-hover",
-                    )}
-                  >
-                    {procesando === c.id_categoria ? "…" : c.estado === "activo" ? "Desactivar" : "Activar"}
-                  </button>
-                  <span className="mx-2 text-border">|</span>
-                  <button
-                    type="button"
-                    onClick={() => darDeBaja(c)}
-                    disabled={procesando === c.id_categoria}
-                    title={c.productos > 0 ? "Tiene productos asociados: solo se puede desactivar" : undefined}
-                    className={cn(
-                      "text-danger hover:underline disabled:opacity-50",
-                      c.productos > 0 && "opacity-60",
-                    )}
-                  >
-                    Dar de baja
-                  </button>
+                  {/* UT-297: dar de baja con motivo / reactivar (como UT-248 y UT-249) */}
+                  <CambiarEstadoCategoriaButton
+                    idCategoria={c.id_categoria}
+                    nombre={c.nombre}
+                    estado={c.estado}
+                    productos={c.productos}
+                    onSuccess={() => router.refresh()}
+                  />
                 </td>
               </tr>
             ))}
