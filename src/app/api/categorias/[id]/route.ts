@@ -2,7 +2,8 @@
  * UT-10 a UT-13:
  *   GET   /api/categorias/:id → una categoría
  *   PUT   /api/categorias/:id → modifica una categoría
- *   PATCH /api/categorias/:id → cambia solo el estado { estado: "activo" | "inactivo" }
+ *   PATCH  /api/categorias/:id → cambia solo el estado { estado: "activo" | "inactivo" }
+ *   DELETE /api/categorias/:id → UT-297: da de baja la categoría si no tiene productos
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -11,6 +12,7 @@ import {
   actualizarCategoria,
   cambiarEstadoCategoria,
   clienteBackend,
+  darDeBajaCategoria,
   getCategoria,
   validarCategoria,
   validarEstado,
@@ -97,4 +99,24 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   revalidar();
   const texto = validado.data.estado === "activo" ? "activada" : "desactivada";
   return NextResponse.json({ data: res.data, mensaje: `Categoría ${texto} correctamente` });
+}
+
+/** UT-297: da de baja una categoría. Responde 409 si tiene productos asociados. */
+export async function DELETE(_req: NextRequest, ctx: Ctx) {
+  const id = idValido((await ctx.params).id);
+  if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+
+  if (!supabaseConfigurado) {
+    return NextResponse.json({ data: null, mensaje: "Categoría dada de baja (modo prueba, no se guardó)" });
+  }
+
+  const cliente = await clienteBackend();
+  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+
+  const res = await darDeBajaCategoria(cliente.data, id);
+  if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
+
+  revalidar();
+  revalidatePath("/productos/nuevo");
+  return NextResponse.json({ data: res.data, mensaje: "Categoría dada de baja correctamente" });
 }

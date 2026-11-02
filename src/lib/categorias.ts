@@ -96,6 +96,14 @@ function errorBD(e: ErrorBD, contexto: string): Resultado<never> {
   if (e.code === "23505") {
     return { ok: false, status: 409, error: "Ya existe una categoría con ese nombre" };
   }
+  if (e.code === "23503") {
+    // UT-297: la FK producto → categoría impide borrar si aún hay productos.
+    return {
+      ok: false,
+      status: 409,
+      error: "No se puede dar de baja: la categoría tiene productos asociados. Puedes desactivarla.",
+    };
+  }
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para realizar esta operación" };
   }
@@ -174,6 +182,45 @@ export async function actualizarCategoria(
     .eq("id_categoria", id)
     .select("id_categoria");
   if (error) return errorBD(error, "actualizarCategoria");
+  if (!data || data.length === 0) return { ok: false, status: 404, error: "La categoría no existe" };
+  return { ok: true, status: 200, data: { id_categoria: id } };
+}
+
+/**
+ * UT-297: da de baja (elimina) una categoría.
+ *
+ * Regla de negocio: solo se puede dar de baja una categoría que no tenga
+ * productos asociados (activos o inactivos), para no dejar productos sin
+ * categoría ni romper el historial. Si tiene productos se responde 409 y se
+ * sugiere desactivarla (UT-13), que es reversible.
+ *
+ * La FK producto.id_categoria es la garantía final: si otro usuario crea un
+ * producto entre el conteo y el borrado, la BD devuelve 23503 y errorBD lo
+ * traduce al mismo 409.
+ */
+export async function darDeBajaCategoria(
+  supabase: SupabaseClient,
+  id: number,
+): Promise<Resultado<{ id_categoria: number }>> {
+  const { count, error: errorConteo } = await supabase
+    .from("producto")
+    .select("id_producto", { count: "exact", head: true })
+    .eq("id_categoria", id);
+  if (errorConteo) return errorBD(errorConteo, "darDeBajaCategoria:conteo");
+  if ((count ?? 0) > 0) {
+    return {
+      ok: false,
+      status: 409,
+      error: `No se puede dar de baja: la categoría tiene ${count} producto(s) asociados. Puedes desactivarla.`,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from("categoria")
+    .delete()
+    .eq("id_categoria", id)
+    .select("id_categoria");
+  if (error) return errorBD(error, "darDeBajaCategoria");
   if (!data || data.length === 0) return { ok: false, status: 404, error: "La categoría no existe" };
   return { ok: true, status: 200, data: { id_categoria: id } };
 }

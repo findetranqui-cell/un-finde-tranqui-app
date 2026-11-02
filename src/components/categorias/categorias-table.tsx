@@ -83,6 +83,33 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
     }
   }
 
+  // UT-297: dar de baja (eliminar) solo si no tiene productos asociados
+  async function darDeBaja(c: CategoriaConConteo) {
+    if (c.productos > 0) {
+      toast.warning(
+        `No se puede dar de baja "${c.nombre}": tiene ${c.productos} producto(s) asociados. Puedes desactivarla.`,
+      );
+      return;
+    }
+    if (!window.confirm(`¿Dar de baja la categoría "${c.nombre}"? Esta acción no se puede deshacer.`)) return;
+
+    setProcesando(c.id_categoria);
+    try {
+      const res = await fetch(`/api/categorias/${c.id_categoria}`, { method: "DELETE" });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error ?? `Error ${res.status} al dar de baja la categoría`);
+        return;
+      }
+      toast.success(json.mensaje ?? "Categoría dada de baja");
+      router.refresh();
+    } catch {
+      toast.error("No se pudo conectar con el servidor");
+    } finally {
+      setProcesando(null);
+    }
+  }
+
   const encabezado = (col: Columna, label: string, alinearDerecha = false) => {
     const Icono = orden.col !== col ? ArrowUpDown : orden.asc ? ArrowUp : ArrowDown;
     return (
@@ -168,6 +195,19 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
                     )}
                   >
                     {procesando === c.id_categoria ? "…" : c.estado === "activo" ? "Desactivar" : "Activar"}
+                  </button>
+                  <span className="mx-2 text-border">|</span>
+                  <button
+                    type="button"
+                    onClick={() => darDeBaja(c)}
+                    disabled={procesando === c.id_categoria}
+                    title={c.productos > 0 ? "Tiene productos asociados: solo se puede desactivar" : undefined}
+                    className={cn(
+                      "text-danger hover:underline disabled:opacity-50",
+                      c.productos > 0 && "opacity-60",
+                    )}
+                  >
+                    Dar de baja
                   </button>
                 </td>
               </tr>

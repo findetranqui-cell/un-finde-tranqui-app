@@ -33,7 +33,7 @@ export function CategoriaForm({
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<CategoriaFormInput, unknown, CategoriaInput>({
     resolver: zodResolver(categoriaSchema),
     defaultValues: categoria ? { ...categoria, descripcion: categoria.descripcion ?? "" } : VACIO,
@@ -94,7 +94,8 @@ export function CategoriaForm({
           ) : (
             <LinkButton href="/categorias" variant="secondary">Cancelar</LinkButton>
           )}
-          <Button type="submit" disabled={isSubmitting}>
+          {/* UT-11: en edición no se envía si no hubo cambios */}
+          <Button type="submit" disabled={isSubmitting || (editando && !isDirty)}>
             {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar categoría"}
           </Button>
         </div>
