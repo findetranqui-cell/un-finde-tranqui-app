@@ -71,10 +71,14 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al cambiar el estado`);
+        toast.error("No se pudo cambiar el estado", {
+          description: json.error ?? `Error ${res.status} al cambiar el estado`,
+        });
         return;
       }
-      toast.success(json.mensaje ?? "Estado actualizado");
+      toast.success(nuevo === "activo" ? "Categoría activada" : "Categoría desactivada", {
+        description: c.nombre,
+      });
       router.refresh();
     } catch {
       toast.error("No se pudo conectar con el servidor");

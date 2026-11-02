@@ -1,6 +1,6 @@
 /**
  * UT-36 (indicadores de inventario) y UT-44 (cantidad total vendida):
- * pruebas de los cálculos de src/lib/reportes.ts.
+ * pruebas de los cálculos de src/lib/reportes-inventario.ts.
  *
  * Correr con: pnpm test
  */
@@ -16,7 +16,7 @@ const {
   costoPorProducto,
   normalizarFiltroVendidos,
   rangoUtc,
-} = await import("@/lib/reportes");
+} = await import("@/lib/reportes-inventario");
 
 function producto(p: Partial<ProductoConCategoria> & { id_producto: number }): ProductoConCategoria {
   return {

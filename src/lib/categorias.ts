@@ -158,7 +158,7 @@ export async function crearCategoria(
 ): Promise<Resultado<{ id_categoria: number }>> {
   const { data, error } = await supabase
     .from("categoria")
-    .insert(input)
+    .insert({ ...input, estado: "activo" })
     .select("id_categoria")
     .single();
 

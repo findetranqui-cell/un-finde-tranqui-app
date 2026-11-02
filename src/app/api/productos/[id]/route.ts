@@ -1,13 +1,26 @@
 /**
- * UT-54 / UT-16:
+ * UT-54 / UT-16 / UT-27:
  *   GET /api/productos/:id → un producto con sus proveedores
- *   PUT /api/productos/:id → modifica un producto
+ *   PUT /api/productos/:id → modifica un producto y sus asociaciones de proveedores
+ *
+ * El PUT va por la RPC `actualizar_producto_con_proveedores`
+ * (SECURITY DEFINER, transaccional) que aplica el diff, valida el estado
+ * del proveedor y las compras registradas, y audita cada cambio. Por eso
+ * este endpoint usa `clienteSesionBackend()` en lugar de `clienteBackend()`:
+ * el admin client (service role) no envía JWT y `auth.uid()` dentro de la
+ * RPC quedaría en null. Es el mismo patrón que ya usan `entradas.ts` y
+ * `ventas.ts` para las RPCs que identifican al responsable.
+ *
+ * El GET no necesita sesión obligatoria: `getProducto()` lee vía RLS con
+ * la cookie del usuario, y si no hay sesión la RLS simplemente no devuelve
+ * filas (la página ya redirige en `proxy.ts`).
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getProducto } from "@/lib/data";
 import { supabaseConfigurado } from "@/lib/supabase/config";
-import { actualizarProducto, clienteBackend, validarProducto } from "@/lib/productos";
+import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { actualizarProducto, validarProducto } from "@/lib/productos";
 
 function idValido(id: string) {
   const n = Number(id);
@@ -47,7 +60,7 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/producto
     return NextResponse.json({ data: null, mensaje: "Producto actualizado (modo prueba, no se guardó)" }, { status: 200 });
   }
 
-  const cliente = await clienteBackend();
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
   const res = await actualizarProducto(cliente.data, id, validado.data);

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCategorias, getProducto, getProveedores } from "@/lib/data";
+import { getCategorias, getProducto } from "@/lib/data";
+import { getProveedoresTodos } from "@/lib/proveedores";
 import { PageHeader } from "@/components/ui/page-header";
 import { LinkButton } from "@/components/ui/button";
 import { ProductoForm } from "@/components/productos/producto-form";
@@ -9,12 +10,16 @@ import { ProductoForm } from "@/components/productos/producto-form";
 export const metadata: Metadata = { title: "Editar producto" };
 
 // UT-16: Modificar información de producto
+// UT-27: también se gestiona la asociación de proveedores desde este
+//        formulario. Se cargan TODOS los proveedores (activos e inactivos)
+//        para poder conservar los ya asociados que hayan quedado inactivos
+//        (decisión 4b) y prohibir añadir otros inactivos.
 export default async function EditarProductoPage({ params }: PageProps<"/productos/[id]/editar">) {
   const { id } = await params;
   const [p, categorias, proveedores] = await Promise.all([
     getProducto(Number(id)),
     getCategorias(),
-    getProveedores(),
+    getProveedoresTodos(),
   ]);
   if (!p) notFound();
 

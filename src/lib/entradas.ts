@@ -18,6 +18,10 @@ export function validarEntrada(body: unknown): Resultado<EntradaInput> {
 }
 
 function errorBD(e: { message: string; code?: string }): Resultado<never> {
+  // Las RPC usan P0001 para errores de dominio (por ejemplo, proveedor
+  // inexistente o inactivo). Deben llegar al formulario como una validación
+  // del cliente, no como un error interno del servidor.
+  if (e.code === "P0001") return { ok: false, status: 400, error: e.message };
   if (e.code === "23505") return { ok: false, status: 409, error: "Ya existe una compra registrada con ese documento" };
   if (e.code === "23503") return { ok: false, status: 400, error: "El proveedor o uno de los productos no existe" };
   if (e.code === "42501" || e.message.toLowerCase().includes("administrador") || e.message.toLowerCase().includes("row-level security")) {

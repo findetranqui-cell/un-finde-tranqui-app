@@ -12,6 +12,7 @@ import { productoEntradaSchema } from "@/lib/validations";
 import { Field, FormSection, Input, Select, Textarea } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Modal } from "@/components/ui/modal";
 import type { ProductoOpcion } from "@/components/inventario/producto-select";
 
 function hoyLocal() {
@@ -37,8 +38,13 @@ type NuevoProducto = {
   marca: string;
   capacidad: string;
   anada: number;
-  stock_minimo: number;
-  precio_venta: number;
+};
+
+type CompraInicial = {
+  idProducto: number;
+  idProveedor?: number;
+  cantidad?: number;
+  precioCompra?: number;
 };
 
 const NUEVO_PRODUCTO_VACIO: NuevoProducto = {
@@ -47,8 +53,6 @@ const NUEVO_PRODUCTO_VACIO: NuevoProducto = {
   marca: "",
   capacidad: "",
   anada: new Date().getFullYear(),
-  stock_minimo: 0,
-  precio_venta: 0,
 };
 
 export function EntradaForm({
@@ -56,25 +60,38 @@ export function EntradaForm({
   proveedores,
   productos,
   usuario,
+  compraInicial,
 }: {
   categorias: Categoria[];
   proveedores: Proveedor[];
   productos: ProductoOpcion[];
   usuario: string;
+  compraInicial?: CompraInicial;
 }) {
   const router = useRouter();
   const [productosDisponibles, setProductosDisponibles] = useState(productos);
   const [creandoProductoIndex, setCreandoProductoIndex] = useState<number | null>(null);
   const [nuevoProducto, setNuevoProducto] = useState<NuevoProducto>(NUEVO_PRODUCTO_VACIO);
   const [guardandoProducto, setGuardandoProducto] = useState(false);
+  const [compraPendiente, setCompraPendiente] = useState<EntradaInput | null>(null);
+  const [registrandoCompra, setRegistrandoCompra] = useState(false);
   const productoCreadoPendiente = useRef<{ index: number; id: number } | null>(null);
+  const valoresIniciales = useMemo<EntradaInput>(() => ({
+    ...VACIO,
+    id_proveedor: compraInicial?.idProveedor ?? VACIO.id_proveedor,
+    items: [{
+      id_producto: compraInicial?.idProducto ?? 0,
+      cantidad: compraInicial?.cantidad ?? 1,
+      precio_compra: compraInicial?.precioCompra ?? 0,
+    }],
+  }), [compraInicial]);
   const {
     register,
     control,
     handleSubmit,
     setValue,
     formState: { errors, isSubmitting },
-  } = useForm<EntradaInput>({ resolver: zodResolver(entradaSchema), defaultValues: VACIO, mode: "onTouched" });
+  } = useForm<EntradaInput>({ resolver: zodResolver(entradaSchema), defaultValues: valoresIniciales, mode: "onTouched" });
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
   const items = useWatch({ control, name: "items" });
   const idProveedor = useWatch({ control, name: "id_proveedor" });
@@ -119,6 +136,7 @@ export function EntradaForm({
       id_categoria: Number(nuevoProducto.id_categoria),
       anada: Number(nuevoProducto.anada),
       stock_actual: 0,
+      stock_minimo: 0,
       precio_venta: 0,
       estado: "activo",
       proveedores: [],
@@ -159,7 +177,8 @@ export function EntradaForm({
     }
   }
 
-  async function onSubmit(values: EntradaInput) {
+  async function registrarCompra(values: EntradaInput) {
+    setRegistrandoCompra(true);
     try {
       const res = await fetch("/api/entradas", {
         method: "POST",
@@ -176,12 +195,23 @@ export function EntradaForm({
       router.refresh();
     } catch {
       toast.error("No se pudo conectar con el servidor");
+    } finally {
+      setRegistrandoCompra(false);
     }
   }
 
+  function solicitarConfirmacion(values: EntradaInput) {
+    setCompraPendiente(values);
+  }
+
+  const totalConfirmacion = compraPendiente?.items.reduce(
+    (sum, item) => sum + Number(item.cantidad) * Number(item.precio_compra),
+    0,
+  ) ?? 0;
+
   return (
     <Card className="p-6">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+      <form onSubmit={handleSubmit(solicitarConfirmacion)} noValidate className="space-y-8">
         <FormSection title="Documento de compra">
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
             <Field label="Proveedor" htmlFor="id_proveedor" required error={errors.id_proveedor?.message}>
@@ -274,14 +304,6 @@ export function EntradaForm({
                           <Field label="Añada / Año" htmlFor={`nuevo-anada-${index}`} required>
                             <Input id={`nuevo-anada-${index}`} type="number" min={1900} max={new Date().getFullYear()} value={nuevoProducto.anada} onChange={(e) => setNuevoProducto((actual) => ({ ...actual, anada: Number(e.target.value) }))} />
                           </Field>
-                          <Field label="Stock mínimo" htmlFor={`nuevo-stock-minimo-${index}`} required hint="El stock recibido se sumará con esta compra.">
-                            <Input id={`nuevo-stock-minimo-${index}`} type="number" min={0} step={1} value={nuevoProducto.stock_minimo} onChange={(e) => setNuevoProducto((actual) => ({ ...actual, stock_minimo: Number(e.target.value) }))} />
-                          </Field>
-                          <Field label="Precio de venta (S/)" htmlFor={`nuevo-precio-venta-${index}`} hint="Se podrá completar después desde el catálogo de productos.">
-                            <output id={`nuevo-precio-venta-${index}`} className="flex h-9 select-none items-center rounded-[6px] border border-border bg-slate-100 px-3 text-sm text-slate-500">
-                              0.00
-                            </output>
-                          </Field>
                         </div>
                         <div className="flex flex-wrap justify-end gap-2">
                           <Button variant="secondary" onClick={() => setCreandoProductoIndex(null)} disabled={guardandoProducto}>Cancelar</Button>
@@ -327,6 +349,50 @@ export function EntradaForm({
           </div>
         </div>
       </form>
+      {compraPendiente && (
+        <Modal
+          titulo="Confirmar compra"
+          onClose={() => { if (!registrandoCompra) setCompraPendiente(null); }}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setCompraPendiente(null)} disabled={registrandoCompra}>Volver a editar</Button>
+              <Button onClick={() => { void registrarCompra(compraPendiente); }} disabled={registrandoCompra}>
+                {registrandoCompra ? "Registrando…" : "Confirmar compra"}
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <div className="grid gap-3 rounded-md border border-border bg-slate-50 p-3 text-sm sm:grid-cols-2">
+              <div><p className="text-xs uppercase text-muted">Proveedor</p><p className="font-medium text-navy">{proveedores.find((p) => p.id_proveedor === compraPendiente.id_proveedor)?.nombre ?? "—"}</p></div>
+              <div><p className="text-xs uppercase text-muted">Documento</p><p className="font-medium capitalize text-navy">{compraPendiente.tipo_documento}</p></div>
+            </div>
+            <div className="overflow-hidden rounded-md border border-border">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 text-left text-xs uppercase text-muted">
+                  <tr><th className="px-3 py-2">Producto</th><th className="px-3 py-2 text-right">Cantidad</th><th className="px-3 py-2 text-right">Total</th></tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {compraPendiente.items.map((item) => {
+                    const producto = productosDisponibles.find((p) => p.id_producto === item.id_producto);
+                    return (
+                      <tr key={item.id_producto}>
+                        <td className="px-3 py-2 font-medium">{producto ? `${producto.nombre} · ${producto.capacidad}` : `Producto #${item.id_producto}`}</td>
+                        <td className="px-3 py-2 text-right font-mono">{item.cantidad}</td>
+                        <td className="px-3 py-2 text-right font-mono">{dinero(Number(item.cantidad) * Number(item.precio_compra))}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex items-center justify-between rounded-md bg-slate-50 px-3 py-3 text-sm">
+              <span className="text-muted">Total de la compra</span>
+              <strong className="font-mono text-lg text-navy">{dinero(totalConfirmacion)}</strong>
+            </div>
+          </div>
+        </Modal>
+      )}
     </Card>
   );
 }

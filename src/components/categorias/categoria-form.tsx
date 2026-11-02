@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { categoriaSchema, type CategoriaFormInput, type CategoriaInput } from "@/lib/validations";
+import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notificaciones";
 import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -33,6 +34,7 @@ export function CategoriaForm({
   const {
     register,
     handleSubmit,
+    setError,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<CategoriaFormInput, unknown, CategoriaInput>({
     resolver: zodResolver(categoriaSchema),
@@ -49,7 +51,20 @@ export function CategoriaForm({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al guardar la categoría`);
+        // 400 con detalles: el servidor rechazó campos concretos → se marcan en rojo
+        if (res.status === 400 && marcarErroresDelServidor(json.detalles, setError)) {
+          toast.warning("Revisa los datos de la categoría", { description: json.error });
+          return;
+        }
+        // 409: nombre repetido → se marca en el campo Nombre
+        if (res.status === 409) {
+          setError("nombre", { type: "server", message: json.error ?? "Ya existe una categoría con ese nombre" }, { shouldFocus: true });
+          toast.warning("Ya existe una categoría con ese nombre", { description: "Usa un nombre distinto." });
+          return;
+        }
+        toast.error(editando ? "Categoría no actualizada" : "Categoría no registrada", {
+          description: json.error ?? `Error ${res.status} al guardar la categoría`,
+        });
         return;
       }
       toast.success(json.mensaje ?? "Categoría guardada");
@@ -63,18 +78,22 @@ export function CategoriaForm({
 
   return (
     <Card className="p-6">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+      <form onSubmit={handleSubmit(onSubmit, avisarCamposPendientes)} noValidate className="space-y-8">
         <FormSection title="Datos de la categoría">
           <div className="grid gap-4 md:grid-cols-2">
             <Field label="Nombre" htmlFor="nombre" required error={errors.nombre?.message}>
               <Input id="nombre" placeholder="Ej: Vino" aria-invalid={!!errors.nombre} {...register("nombre")} />
             </Field>
-            <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
-              <Select id="estado" {...register("estado")}>
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </Select>
-            </Field>
+            {editando ? (
+              <Field label="Estado" htmlFor="estado" required error={errors.estado?.message}>
+                <Select id="estado" {...register("estado")}>
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </Select>
+              </Field>
+            ) : (
+              <input type="hidden" value="activo" {...register("estado")} />
+            )}
             <div className="md:col-span-2">
               <Field
                 label="Descripción"

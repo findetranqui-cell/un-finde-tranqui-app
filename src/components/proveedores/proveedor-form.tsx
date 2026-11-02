@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { proveedorSchema, type ProveedorInput } from "@/lib/validations";
 import { rucEsValido, type DatosRuc } from "@/lib/ruc";
 import { revisarTelefono } from "@/lib/contacto";
+import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notificaciones";
 import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -157,7 +158,20 @@ export function ProveedorForm({
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error(json.error ?? `Error ${res.status} al guardar el proveedor`);
+        // 400 con detalles: el servidor rechazó campos concretos → se marcan en rojo
+        if (res.status === 400 && marcarErroresDelServidor(json.detalles, setError)) {
+          toast.warning("Revisa los datos del proveedor", { description: json.error });
+          return;
+        }
+        // 409: nombre repetido → se marca en el campo Nombre
+        if (res.status === 409) {
+          setError("nombre", { type: "server", message: json.error ?? "Ya existe un proveedor con ese nombre" }, { shouldFocus: true });
+          toast.warning("Ya existe un proveedor con ese nombre", { description: "Usa un nombre o razón social distinto." });
+          return;
+        }
+        toast.error(editando ? "Proveedor no actualizado" : "Proveedor no registrado", {
+          description: json.error ?? `Error ${res.status} al guardar el proveedor`,
+        });
         return;
       }
       toast.success(json.mensaje ?? "Proveedor guardado");
@@ -171,7 +185,7 @@ export function ProveedorForm({
 
   return (
     <Card className="p-6">
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-8">
+      <form onSubmit={handleSubmit(onSubmit, avisarCamposPendientes)} noValidate className="space-y-8">
         <FormSection title="Datos del proveedor">
           <div className="grid gap-4 md:grid-cols-2">
             <Field
@@ -223,25 +237,29 @@ export function ProveedorForm({
                 {...register("nombre")}
               />
             </Field>
-            <Field
-              label="Estado"
-              htmlFor="estado"
-              required
-              error={errors.estado?.message}
-              hint={bloqueadoSunat ? "Según el estado del RUC en SUNAT" : undefined}
-            >
-              <Select
-                id="estado"
-                aria-readonly={bloqueadoSunat}
-                tabIndex={bloqueadoSunat ? -1 : undefined}
-                className={bloqueadoSunat ? "pointer-events-none" : undefined}
-                onKeyDown={(e) => { if (bloqueadoSunat && e.key !== "Tab") e.preventDefault(); }}
-                {...register("estado")}
+            {editando ? (
+              <Field
+                label="Estado"
+                htmlFor="estado"
+                required
+                error={errors.estado?.message}
+                hint={bloqueadoSunat ? "Según el estado del RUC en SUNAT" : undefined}
               >
-                <option value="activo">Activo</option>
-                <option value="inactivo">Inactivo</option>
-              </Select>
-            </Field>
+                <Select
+                  id="estado"
+                  aria-readonly={bloqueadoSunat}
+                  tabIndex={bloqueadoSunat ? -1 : undefined}
+                  className={bloqueadoSunat ? "pointer-events-none" : undefined}
+                  onKeyDown={(e) => { if (bloqueadoSunat && e.key !== "Tab") e.preventDefault(); }}
+                  {...register("estado")}
+                >
+                  <option value="activo">Activo</option>
+                  <option value="inactivo">Inactivo</option>
+                </Select>
+              </Field>
+            ) : (
+              <input type="hidden" value="activo" {...register("estado")} />
+            )}
           </div>
         </FormSection>
 

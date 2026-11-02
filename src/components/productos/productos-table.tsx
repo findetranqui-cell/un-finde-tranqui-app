@@ -11,6 +11,7 @@ import { EstadoPill } from "@/components/ui/stock-pill";
 import { StatusPill } from "@/components/ui/status-pill";
 import { toast } from "sonner";
 import { EditarProductoModal } from "./editar-producto-modal";
+import { CambiarEstadoProductoButton } from "./cambiar-estado-producto-button";
 
 const POR_PAGINA = 8;
 
@@ -102,25 +103,6 @@ export function ProductosTable({
     a.download = "productos.csv";
     a.click();
     URL.revokeObjectURL(url);
-  }
-
-  async function cambiarEstado(producto: ProductoConCategoria) {
-    const nuevoEstado = producto.estado === "activo" ? "inactivo" : "activo";
-    try {
-      const respuesta = await fetch(`/api/productos/${producto.id_producto}/estado`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevoEstado }),
-      });
-      const json: { error?: string } = await respuesta.json().catch(() => ({}));
-      if (!respuesta.ok) throw new Error(json.error ?? "No se pudo actualizar el estado");
-
-      toast.success(`Producto ${nuevoEstado === "activo" ? "activado" : "inactivado"}`);
-      setPagina(1);
-      setRecarga((valor) => valor + 1);
-    } catch (error) {
-      toast.error((error as Error).message || "No se pudo actualizar el estado");
-    }
   }
 
   const encabezado = (col: Columna, label: string, alinearDerecha = false) => {
@@ -233,13 +215,12 @@ export function ProductosTable({
                     >
                       Editar
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void cambiarEstado(p)}
-                      className="ml-3 text-muted hover:text-navy hover:underline"
-                    >
-                      {p.estado === "activo" ? "Inactivar" : "Activar"}
-                    </button>
+                    <CambiarEstadoProductoButton
+                      idProducto={p.id_producto}
+                      nombre={p.nombre}
+                      estado={p.estado}
+                      onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
+                    />
                   </td>
                 </tr>
               );
