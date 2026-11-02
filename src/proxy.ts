@@ -6,7 +6,11 @@ import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigurado } from "@/lib/supabase/
  * Se ejecuta antes de cada página:
  * 1) refresca la sesión de Supabase Auth (cookies),
  * 2) manda a /login a quien no haya iniciado sesión,
- * 3) manda al dashboard a quien ya inició sesión y abre /login.
+ * 3) manda al dashboard a quien ya inició sesión y abre /login,
+ * 4) UT-8: responde 401 en /api/* si no hay sesión (en vez de redirigir).
+ *
+ * El perfil activo (tabla usuario) se valida en el layout del sistema, para
+ * no hacer una consulta a la BD en cada petición.
  */
 export async function proxy(request: NextRequest) {
   if (!supabaseConfigurado) return NextResponse.next(); // modo datos de prueba
@@ -32,8 +36,12 @@ export async function proxy(request: NextRequest) {
   const logueado = Boolean(data?.claims);
   const enLogin = request.nextUrl.pathname.startsWith("/login");
   const esApi = request.nextUrl.pathname.startsWith("/api/");
+  const esSalir = request.nextUrl.pathname.startsWith("/auth/salir");
 
-  if (!logueado && !enLogin && !esApi) {
+  if (!logueado && esApi) {
+    return NextResponse.json({ error: "Debes iniciar sesión" }, { status: 401 });
+  }
+  if (!logueado && !enLogin && !esSalir) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
   if (logueado && enLogin) {
