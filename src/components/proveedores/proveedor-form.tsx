@@ -9,7 +9,7 @@ import { proveedorSchema, type ProveedorInput } from "@/lib/validations";
 import { rucEsValido, type DatosRuc } from "@/lib/ruc";
 import { revisarTelefono } from "@/lib/contacto";
 import { avisarCamposPendientes, marcarErroresDelServidor } from "@/lib/notificaciones";
-import { Field, FormSection, Input, Select } from "@/components/ui/field";
+import { Field, FormSection, Input } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -53,7 +53,7 @@ export function ProveedorForm({
   // --- Autocompletado por RUC (SUNAT) ---
   const [consultandoRuc, setConsultandoRuc] = useState(false);
   const [avisoRuc, setAvisoRuc] = useState<string | null>(null);
-  // true cuando nombre y estado vienen de SUNAT: quedan bloqueados hasta cambiar el RUC
+  // true cuando el nombre viene de SUNAT: queda bloqueado hasta cambiar el RUC
   const [bloqueadoSunat, setBloqueadoSunat] = useState(false);
   // Dirección según SUNAT: "fiscal" (bloqueada), "persona_natural" o "sin_direccion" (se completa a mano)
   const [direccionSunat, setDireccionSunat] = useState<"fiscal" | "persona_natural" | "sin_direccion" | null>(null);
@@ -84,7 +84,6 @@ export function ProveedorForm({
       setValue("nombre", datos.nombre, opciones);
       if (datos.direccion) setValue("direccion", datos.direccion, opciones);
       setDireccionSunat(datos.direccion ? "fiscal" : ruc.startsWith("10") ? "persona_natural" : "sin_direccion");
-      setValue("estado", datos.estado === "ACTIVO" ? "activo" : "inactivo", opciones);
       setBloqueadoSunat(true);
       toast.success("Datos completados desde SUNAT");
 
@@ -151,10 +150,15 @@ export function ProveedorForm({
     }
 
     try {
+      // En edición el estado se conserva; solo cambia desde la acción de la
+      // lista "Dar de baja" / "Reactivar".
+      const valoresEnvio = editando && proveedor
+        ? { ...values, estado: proveedor.estado }
+        : values;
       const res = await fetch(editando ? `/api/proveedores/${idProveedor}` : "/api/proveedores", {
         method: editando ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(values),
+        body: JSON.stringify(valoresEnvio),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -213,7 +217,6 @@ export function ProveedorForm({
                       setDireccionSunat(null);
                       setValue("nombre", "");
                       setValue("direccion", "");
-                      setValue("estado", "activo");
                     }
                     if (soloDigitos.length === 11) buscarRuc(soloDigitos);
                     else ultimoRuc.current = "";
@@ -237,29 +240,9 @@ export function ProveedorForm({
                 {...register("nombre")}
               />
             </Field>
-            {editando ? (
-              <Field
-                label="Estado"
-                htmlFor="estado"
-                required
-                error={errors.estado?.message}
-                hint={bloqueadoSunat ? "Según el estado del RUC en SUNAT" : undefined}
-              >
-                <Select
-                  id="estado"
-                  aria-readonly={bloqueadoSunat}
-                  tabIndex={bloqueadoSunat ? -1 : undefined}
-                  className={bloqueadoSunat ? "pointer-events-none" : undefined}
-                  onKeyDown={(e) => { if (bloqueadoSunat && e.key !== "Tab") e.preventDefault(); }}
-                  {...register("estado")}
-                >
-                  <option value="activo">Activo</option>
-                  <option value="inactivo">Inactivo</option>
-                </Select>
-              </Field>
-            ) : (
-              <input type="hidden" value="activo" {...register("estado")} />
-            )}
+            {/* El estado se cambia únicamente desde la lista mediante
+                "Dar de baja" / "Reactivar", nunca desde este formulario. */}
+            <input type="hidden" {...register("estado")} />
           </div>
         </FormSection>
 

@@ -4,18 +4,15 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { MOTIVOS_BAJA_PROVEEDOR } from "@/lib/validations";
 import { MotivoModal } from "@/components/shared/motivo-modal";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Modal } from "@/components/ui/modal";
+import { ReactivarModal } from "@/components/shared/reactivar-modal";
 
 /**
  * Botón "Dar de baja" / "Reactivar" de un proveedor.
  *
  * Fase 6:
  *   - Baja → `MotivoModal` compartido con `MOTIVOS_BAJA_PROVEEDOR`.
- *   - Reactivar → modal de confirmación simple que muestra la razón de la
- *     baja (fetch previo a `/api/proveedores/:id`), igual que hoy. No se
- *     pide motivo nuevo.
+ *   - Reactivar → modal compartido que muestra la razón de la baja (fetch
+ *     previo a `/api/proveedores/:id`), igual que categorías y productos.
  *
  * El aviso de "está asociado a N producto(s)" se mueve a la `descripcion`
  * de `MotivoModal` solo cuando `productos > 0`, igual que antes.
@@ -34,8 +31,6 @@ export function CambiarEstadoProveedorButton({
   onSuccess?: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const [cargando, setCargando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [motivoBaja, setMotivoBaja] = useState<string | null>(null);
   const [cargandoMotivo, setCargandoMotivo] = useState(false);
   const darDeBaja = estado === "activo";
@@ -62,13 +57,12 @@ export function CambiarEstadoProveedorButton({
   }, [abierto, darDeBaja, idProveedor]);
 
   function abrir() {
-    setError(null);
     setMotivoBaja(null);
     setAbierto(true);
   }
 
   function cerrar() {
-    if (!cargando) setAbierto(false);
+    setAbierto(false);
   }
 
   async function confirmarBaja(motivo: string) {
@@ -88,29 +82,17 @@ export function CambiarEstadoProveedorButton({
   }
 
   async function confirmarReactivar() {
-    setCargando(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/proveedores/${idProveedor}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: "activo", motivo: "" }),
-      });
-      const json: { error?: string; mensaje?: string } = await res
-        .json()
-        .catch(() => ({}));
-      if (!res.ok) {
-        setError(json.error ?? "No se pudo reactivar el proveedor");
-        return;
-      }
-      toast.success(json.mensaje ?? "Proveedor reactivado");
-      setAbierto(false);
-      onSuccess?.();
-    } catch {
-      setError("No se pudo conectar con el servidor");
-    } finally {
-      setCargando(false);
-    }
+    const res = await fetch(`/api/proveedores/${idProveedor}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado: "activo", motivo: "" }),
+    });
+    const json: { error?: string; mensaje?: string } = await res
+      .json()
+      .catch(() => ({}));
+    if (!res.ok) throw new Error(json.error ?? "No se pudo reactivar el proveedor");
+    toast.success(json.mensaje ?? "Proveedor reactivado");
+    onSuccess?.();
   }
 
   return (
@@ -118,7 +100,7 @@ export function CambiarEstadoProveedorButton({
       <button
         type="button"
         onClick={abrir}
-        className={darDeBaja ? "ml-3 text-danger hover:underline" : "ml-3 text-brand hover:underline"}
+        className={darDeBaja ? "text-danger hover:underline" : "text-brand hover:underline"}
       >
         {darDeBaja ? "Dar de baja" : "Reactivar"}
       </button>
@@ -151,36 +133,22 @@ export function CambiarEstadoProveedorButton({
       )}
 
       {abierto && !darDeBaja && (
-        <Modal
-          titulo="Reactivar proveedor"
-          onClose={cerrar}
-          footer={
+        <ReactivarModal
+          entidad="proveedor"
+          nombre={nombre}
+          motivoBaja={motivoBaja}
+          cargandoMotivo={cargandoMotivo}
+          descripcion={
             <>
-              <Button variant="secondary" onClick={cerrar} disabled={cargando}>Cancelar</Button>
-              <Button variant="primary" onClick={confirmarReactivar} disabled={cargando}>
-                {cargando ? "Guardando…" : "Reactivar"}
-              </Button>
+              El proveedor volverá a estar disponible para las operaciones del inventario.
+              {productos > 0
+                ? ` Actualmente está asociado a ${productos} producto${productos === 1 ? "" : "s"}.`
+                : ""}
             </>
           }
-        >
-          <div className="space-y-4">
-            <Alert tone="info" title="Reactivar proveedor">
-              El proveedor volverá a estar disponible para las operaciones del inventario.
-            </Alert>
-            <p className="text-sm text-slate-700">
-              Proveedor: <strong>{nombre}</strong>
-            </p>
-            <div className="rounded-md border border-border bg-slate-50 px-3 py-2 text-sm">
-              <p className="font-semibold text-navy">Razón de la baja</p>
-              <p className="mt-1 text-slate-700">
-                {cargandoMotivo
-                  ? "Cargando razón…"
-                  : motivoBaja ?? "No hay una razón registrada para esta baja."}
-              </p>
-            </div>
-            {error && <p className="text-sm text-danger" role="alert">{error}</p>}
-          </div>
-        </Modal>
+          onConfirmar={confirmarReactivar}
+          onClose={cerrar}
+        />
       )}
     </>
   );

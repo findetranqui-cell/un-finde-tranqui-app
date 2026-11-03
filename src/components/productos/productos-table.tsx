@@ -207,7 +207,7 @@ export function ProductosTable({
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatSoles(p.precio_venta)}</td>
                   <td className="px-4 py-3"><EstadoPill estado={p.estado} /></td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="px-4 py-3 text-right whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => setIdProductoEditando(p.id_producto)}
@@ -215,6 +215,7 @@ export function ProductosTable({
                     >
                       Editar
                     </button>
+                    <span className="mx-2 text-border">|</span>
                     <CambiarEstadoProductoButton
                       idProducto={p.id_producto}
                       nombre={p.nombre}

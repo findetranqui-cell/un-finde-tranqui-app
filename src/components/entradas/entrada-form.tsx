@@ -24,7 +24,7 @@ function hoyLocal() {
 const VACIO: EntradaInput = {
   id_proveedor: 0,
   tipo_documento: "factura",
-  serie: "",
+  serie: "B001",
   numero: "",
   fecha_documento: hoyLocal(),
   igv: 0,
@@ -95,7 +95,6 @@ export function EntradaForm({
   const { fields, append, remove } = useFieldArray({ control, name: "items" });
   const items = useWatch({ control, name: "items" });
   const idProveedor = useWatch({ control, name: "id_proveedor" });
-  const serie = useWatch({ control, name: "serie" });
   const proveedorSeleccionado = useMemo(
     () => proveedores.find((p) => p.id_proveedor === Number(idProveedor)),
     [proveedores, idProveedor],
@@ -213,7 +212,7 @@ export function EntradaForm({
     <Card className="p-6">
       <form onSubmit={handleSubmit(solicitarConfirmacion)} noValidate className="space-y-8">
         <FormSection title="Documento de compra">
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-2">
             <Field label="Proveedor" htmlFor="id_proveedor" required error={errors.id_proveedor?.message}>
               <Select id="id_proveedor" aria-invalid={!!errors.id_proveedor} {...register("id_proveedor", { valueAsNumber: true })}>
                 <option value={0}>Selecciona un proveedor…</option>
@@ -241,19 +240,9 @@ export function EntradaForm({
                 <option value="otro">Otro</option>
               </Select>
             </Field>
-            <Field label="Serie" htmlFor="serie" error={errors.serie?.message} hint="Ejemplo: F001. El correlativo se reinicia cada día.">
-              <Input id="serie" placeholder="F001" {...register("serie")} />
-            </Field>
-            <Field label="Número" htmlFor="numero" hint="Se genera automáticamente desde 00000001 para cada fecha y serie.">
-              <output
-                id="numero"
-                aria-live="polite"
-                className="pointer-events-none flex h-9 select-none items-center rounded-[6px] border border-border bg-slate-100 px-3 text-sm text-slate-500"
-              >
-                {serie?.trim() ? "Automático al registrar" : "Sin numeración"}
-              </output>
-            </Field>
           </div>
+          <input type="hidden" {...register("serie")} />
+          <input type="hidden" {...register("numero")} />
           <div className="grid gap-4">
             <Field label="Fecha del documento" htmlFor="fecha_documento" required error={errors.fecha_documento?.message}>
               <Input id="fecha_documento" type="date" value={VACIO.fecha_documento} disabled className="font-mono" />
