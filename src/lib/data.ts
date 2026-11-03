@@ -462,8 +462,7 @@ export async function getUsuarioActual(): Promise<UsuarioActual> {
   const res = await supabase
     .from("usuario")
     .select("id_usuario, nombre, email, rol")
-    // Por id (= auth.uid()), el mismo criterio que usa la RLS (es_administrador).
-    .eq("id_usuario", data?.claims?.sub as string)
+    .eq("email", email)
     .maybeSingle();
   if (res.data) return res.data as UsuarioActual;
   return { id_usuario: null, nombre: email, email, rol: "sin rol" };

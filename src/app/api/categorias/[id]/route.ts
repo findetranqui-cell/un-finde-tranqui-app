@@ -1,8 +1,15 @@
 /**
- * UT-10 a UT-13 / UT-297:
- *   GET   /api/categorias/:id → una categoría y la razón de su última baja
+ * UT-10 a UT-13:
+ *   GET   /api/categorias/:id → una categoría
  *   PUT   /api/categorias/:id → modifica nombre y descripción (NO estado)
  *   PATCH /api/categorias/:id → cambia solo el estado { estado, motivo? }
+ *
+ * Fix de cliente Supabase: la RPC `cambiar_estado_categoria` es SECURITY DEFINER
+ * y valida `auth.uid()`. Se usa `clienteSesionBackend()` en todos los handlers
+ * por consistencia con `productos/[id]/route.ts` y `proveedores/[id]/route.ts`.
+ * Con `clienteBackend()` (que puede devolver el admin client si hay
+ * `SUPABASE_SERVICE_ROLE_KEY`) el PATCH fallaría con "Solo un administrador
+ * activo…" aunque el usuario sí lo sea.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
@@ -12,7 +19,6 @@ import {
   actualizarCategoria,
   cambiarEstadoCategoria,
   getCategoria,
-  getMotivoBajaCategoria,
   validarCategoriaUpdate,
   validarEstado,
 } from "@/lib/categorias";
@@ -43,15 +49,7 @@ export async function GET(_req: NextRequest, ctx: Ctx) {
   try {
     const categoria = await getCategoria(id);
     if (!categoria) return NextResponse.json({ error: "La categoría no existe" }, { status: 404 });
-
-    // La razón de la baja se muestra al reactivar, pero nunca bloquea la consulta.
-    let motivoBaja: string | null = null;
-    try {
-      motivoBaja = await getMotivoBajaCategoria(id);
-    } catch {
-      // El historial no debe impedir consultar o editar la categoría.
-    }
-    return NextResponse.json({ data: { ...categoria, motivo_baja: motivoBaja } });
+    return NextResponse.json({ data: categoria });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -64,7 +62,6 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
   const json = await leerJson(request);
   if (!json.ok) return NextResponse.json({ error: "El cuerpo debe ser JSON" }, { status: 400 });
 
-  // El estado solo se modifica mediante PATCH y el modal de baja/reactivación.
   const validado = validarCategoriaUpdate(json.body);
   if (!validado.ok) {
     return NextResponse.json({ error: validado.error, detalles: validado.detalles }, { status: validado.status });
@@ -98,7 +95,7 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Estado cambiado (modo prueba, no se guardó)" });
   }
 
-  // La RPC usa auth.uid() para la auditoría: se necesita el cliente con sesión.
+  // FIX: clienteSesionBackend() — la RPC cambiar_estado_categoria necesita auth.uid().
   const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
@@ -111,6 +108,6 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidar();
-  const texto = validado.data.estado === "activo" ? "reactivada" : "dada de baja";
+  const texto = validado.data.estado === "activo" ? "activada" : "desactivada";
   return NextResponse.json({ data: res.data, mensaje: `Categoría ${texto} correctamente` });
 }

@@ -10,9 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/client";
-import { MOTIVOS_LOGIN, mensajeErrorLogin } from "@/lib/auth-mensajes";
 
-export function LoginForm({ aviso }: { aviso?: { texto: string; tono: "warning" | "info" } | null }) {
+export function LoginForm() {
   const router = useRouter();
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
   const {
@@ -28,15 +27,11 @@ export function LoginForm({ aviso }: { aviso?: { texto: string; tono: "warning" 
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithPassword(values);
       if (error) {
-        setErrorServidor(mensajeErrorLogin(error));
-        return;
-      }
-      // Solo ingresan usuarios con perfil activo y rol habilitado; si no,
-      // se cierra la sesión recién creada para no dejarla a medias.
-      const { data: habilitado, error: errorPerfil } = await supabase.rpc("es_administrador");
-      if (errorPerfil || !habilitado) {
-        await supabase.auth.signOut();
-        setErrorServidor(MOTIVOS_LOGIN["no-habilitado"]);
+        setErrorServidor(
+          error.message === "Invalid login credentials"
+            ? "Correo o contraseña incorrectos."
+            : error.message,
+        );
         return;
       }
     } else {
@@ -53,7 +48,7 @@ export function LoginForm({ aviso }: { aviso?: { texto: string; tono: "warning" 
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-      {errorServidor ? <Alert tone="danger">{errorServidor}</Alert> : aviso && <Alert tone={aviso.tono}>{aviso.texto}</Alert>}
+      {errorServidor && <Alert tone="danger">{errorServidor}</Alert>}
 
       <Field label="Correo electrónico" htmlFor="email" required error={errors.email?.message}>
         <Input
@@ -81,8 +76,10 @@ export function LoginForm({ aviso }: { aviso?: { texto: string; tono: "warning" 
         {isSubmitting ? "Ingresando…" : "Ingresar al sistema"}
       </Button>
 
-      <p className="text-center text-xs text-muted">
-        ¿Olvidaste tu contraseña? Pide al administrador que la restablezca.
+      <p className="text-center">
+        <button type="button" className="text-xs text-brand hover:underline">
+          ¿Olvidaste tu contraseña?
+        </button>
       </p>
     </form>
   );
