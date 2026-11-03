@@ -40,7 +40,7 @@ import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
 import * as mock from "./mock-data";
 
-export { clienteBackend } from "./supabase/backend";
+export { clienteBackend, clienteSesionBackend } from "./supabase/backend";
 
 const COLUMNAS = "id_categoria, nombre, descripcion, estado";
 type EstadoCategoria = Categoria["estado"];
@@ -94,6 +94,7 @@ export function validarCategoriaUpdate(body: unknown): Resultado<CategoriaUpdate
  * El schema exige `motivo` (≥5 caracteres) cuando `estado === "inactivo"`;
  * al reactivar no se requiere motivo.
  */
+/** Valida el cuerpo de estado usado por PATCH /api/categorias/[id]. */
 export function validarEstado(body: unknown): Resultado<EstadoCategoriaInput> {
   const parsed = estadoCategoriaSchema.safeParse(body);
   if (!parsed.success) {
@@ -137,7 +138,8 @@ function errorBD(e: ErrorBD, contexto: string): Resultado<never> {
   );
 
   if (e.code === "P0001") {
-    return { ok: false, status: 400, error: e.message };
+    const status = e.message.includes("no existe") ? 404 : 400;
+    return { ok: false, status, error: e.message };
   }
   if (e.code === "23505") {
     return { ok: false, status: 409, error: "Ya existe una categoría con ese nombre" };
@@ -229,19 +231,33 @@ export async function actualizarCategoria(
   return { ok: true, status: 200, data: { id_categoria: id } };
 }
 
+/** UT-297: razón de la baja más reciente, para mostrarla al reactivar. */
+export async function getMotivoBajaCategoria(id: number): Promise<string | null> {
+  if (!supabaseConfigurado) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("auditoria")
+    .select("detalle")
+    .eq("tabla", "categoria")
+    .eq("id_registro", id)
+    .eq("accion", "baja")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const detalle = data?.detalle;
+  if (!detalle || typeof detalle !== "object" || Array.isArray(detalle)) return null;
+  const motivo = (detalle as Record<string, unknown>).motivo;
+  return typeof motivo === "string" && motivo.trim() ? motivo : null;
+}
+
 /**
  * Cambia únicamente el estado de una categoría.
  *
- * Llama a la RPC `cambiar_estado_categoria` (SECURITY DEFINER, transaccional)
- * que en una sola operación:
- *   - bloquea la fila (FOR UPDATE),
- *   - rechaza dejar el estado igual ("ya se encuentra en ese estado"),
- *   - exige `motivo` ≥5 caracteres al dar de baja,
- *   - actualiza `categoria.estado` y `updated_at`,
- *   - inserta una fila en `auditoria` con el motivo y el cambio.
- *
- * Los errores de dominio de la RPC (P0001) se devuelven como 400 conservando
- * el mensaje, igual que en productos y proveedores.
+ * Llama a la RPC `cambiar_estado_categoria` (SECURITY DEFINER, transaccional),
+ * que valida el motivo, cambia el estado y registra la auditoría en una sola
+ * transacción. La RPC usa `auth.uid()`, por lo que el endpoint debe entregar
+ * un cliente con sesión.
  */
 export async function cambiarEstadoCategoria(
   supabase: SupabaseClient,

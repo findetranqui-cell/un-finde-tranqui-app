@@ -34,6 +34,7 @@ export const categoriaSchema = z.object({
     .string()
     .trim()
     .max(500, { error: "La descripción no puede superar los 500 caracteres" })
+    .nullable()
     .optional()
     .transform((v) => (v === undefined || v === "" ? null : v)),
   estado: z.enum(["activo", "inactivo"]).default("activo"),
@@ -308,23 +309,19 @@ export const MOTIVOS_ANULACION_ENTRADA = [
 
 // El schema y tipo de categoría se definen junto a los schemas de productos,
 // para que formularios, altas y ediciones compartan exactamente las mismas reglas.
-// El motivo es obligatorio solo al dar de baja (estado = "inactivo"), igual
-// que en productos y proveedores.
-export const estadoCategoriaSchema = z
-  .object({
-    estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
-    motivo: z
-      .string()
-      .trim()
-      .max(255, { error: "El motivo no puede superar 255 caracteres" })
-      .optional()
-      .transform((v) => v ?? ""),
-  })
-  .superRefine((v, ctx) => {
-    if (v.estado === "inactivo" && v.motivo.length < 5) {
-      ctx.addIssue({ code: "custom", path: ["motivo"], message: "Indica un motivo de al menos 5 caracteres" });
-    }
-  });
+export const estadoCategoriaSchema = z.object({
+  estado: z.enum(["activo", "inactivo"], { error: "Estado inválido" }),
+  motivo: z
+    .string()
+    .trim()
+    .max(255, { error: "El motivo no puede superar 255 caracteres" })
+    .optional()
+    .transform((v) => v ?? ""),
+}).superRefine((v, ctx) => {
+  if (v.estado === "inactivo" && v.motivo.length < 5) {
+    ctx.addIssue({ code: "custom", path: ["motivo"], message: "Indica un motivo de al menos 5 caracteres" });
+  }
+});
 export type EstadoCategoriaInput = z.infer<typeof estadoCategoriaSchema>;
 
 // ---------- Proveedor (UT-20, UT-23, UT-26, UT-27, UT-28) ----------

@@ -32,11 +32,11 @@ import { NextRequest } from "next/server";
 // Mocks (hoisted)
 // -----------------------------------------------------------------------------
 const mocks = vi.hoisted(() => ({
-  clienteBackend: vi.fn(),
+  clienteSesionBackend: vi.fn(),
   supabaseConfigurado: { valor: true },
 }));
 
-vi.mock("@/lib/supabase/backend", () => ({ clienteBackend: mocks.clienteBackend }));
+vi.mock("@/lib/supabase/backend", () => ({ clienteSesionBackend: mocks.clienteSesionBackend }));
 vi.mock("@/lib/supabase/config", () => ({
   get supabaseConfigurado() {
     return mocks.supabaseConfigurado.valor;
@@ -145,10 +145,9 @@ function peticion(method: "PUT" | "PATCH", body: unknown, id = "2") {
 }
 
 beforeEach(() => {
-  mocks.clienteBackend.mockReset();
+  mocks.clienteSesionBackend.mockReset();
   mocks.supabaseConfigurado.valor = true;
 });
-
 // =============================================================================
 // PUT /api/categorias/:id
 // =============================================================================
@@ -158,7 +157,7 @@ describe("PUT /api/categorias/:id — actualización sin estado", () => {
       countNombre: 0,
       dataUpdate: [{ id_categoria: 2 }],
     });
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PUT(
       peticion("PUT", { nombre: "Vino", descripcion: "Vinos varios" }, "2"),
@@ -185,7 +184,7 @@ describe("PUT /api/categorias/:id — actualización sin estado", () => {
       countNombre: 0,
       dataUpdate: [{ id_categoria: 2 }],
     });
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PUT(
       peticion(
@@ -206,7 +205,7 @@ describe("PUT /api/categorias/:id — actualización sin estado", () => {
       parametros("2"),
     );
     expect(res.status).toBe(400);
-    expect(mocks.clienteBackend).not.toHaveBeenCalled();
+    expect(mocks.clienteSesionBackend).not.toHaveBeenCalled();
   });
 
   it("rechaza un cuerpo que no es JSON con 400", async () => {
@@ -216,7 +215,7 @@ describe("PUT /api/categorias/:id — actualización sin estado", () => {
   });
 
   it("responde 401 si no hay sesión", async () => {
-    mocks.clienteBackend.mockResolvedValue({
+    mocks.clienteSesionBackend.mockResolvedValue({
       ok: false,
       status: 401,
       error: "Debes iniciar sesión",
@@ -237,7 +236,7 @@ describe("PUT /api/categorias/:id — actualización sin estado", () => {
 describe("PATCH /api/categorias/:id — baja y reactivación", () => {
   it("rechaza dar de baja sin motivo y no llama a la RPC", async () => {
     const { cliente, rpcLlamadas } = setupCliente();
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PATCH(
       peticion("PATCH", { estado: "inactivo" }, "2"),
@@ -251,7 +250,7 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
 
   it("rechaza un motivo de menos de 5 caracteres", async () => {
     const { cliente, rpcLlamadas } = setupCliente();
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PATCH(
       peticion("PATCH", { estado: "inactivo", motivo: "abc" }, "2"),
@@ -266,7 +265,7 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
     const { cliente, rpcLlamadas } = setupCliente({
       dataRpc: { id_categoria: 2, estado: "inactivo" },
     });
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PATCH(
       peticion(
@@ -280,7 +279,7 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       data: { id_categoria: 2, estado: "inactivo" },
-      mensaje: expect.stringMatching(/desactivada/i),
+      mensaje: expect.stringMatching(/dada de baja/i),
     });
 
     expect(rpcLlamadas).toHaveLength(1);
@@ -296,7 +295,7 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
     const { cliente, rpcLlamadas } = setupCliente({
       dataRpc: { id_categoria: 2, estado: "activo" },
     });
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PATCH(
       peticion("PATCH", { estado: "activo" }, "2"),
@@ -323,7 +322,7 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
         message: "La categoría ya se encuentra en ese estado",
       },
     });
-    mocks.clienteBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
+    mocks.clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: cliente });
 
     const res = await PATCH(
       peticion("PATCH", { estado: "activo" }, "2"),
@@ -349,11 +348,11 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/ID inválido/i);
-    expect(mocks.clienteBackend).not.toHaveBeenCalled();
+    expect(mocks.clienteSesionBackend).not.toHaveBeenCalled();
   });
 
   it("responde 401 si no hay sesión", async () => {
-    mocks.clienteBackend.mockResolvedValue({
+    mocks.clienteSesionBackend.mockResolvedValue({
       ok: false,
       status: 401,
       error: "Debes iniciar sesión",
@@ -366,3 +365,4 @@ describe("PATCH /api/categorias/:id — baja y reactivación", () => {
     expect(res.status).toBe(401);
   });
 });
+

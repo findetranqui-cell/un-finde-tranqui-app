@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ArrowLeftRight, FileBarChart, PackageX, TrendingDown } from "lucide-react";
+import { ArrowLeftRight, Boxes, FileBarChart, PackageX, ShoppingCart, TrendingDown } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
@@ -13,6 +13,20 @@ const REPORTES = [
     descripcion: "Entradas y salidas registradas, con filtros por producto, tipo y periodo.",
     icono: <ArrowLeftRight className="size-5" />,
     href: "/reportes/movimientos",
+  },
+  {
+    // UT-36
+    titulo: "Indicadores de inventario",
+    descripcion: "Stock, valor del inventario a costo y a venta, productos sin stock y por reponer, por categoría.",
+    icono: <Boxes className="size-5" />,
+    href: "/reportes/inventario",
+  },
+  {
+    // UT-44
+    titulo: "Cantidad vendida de productos",
+    descripcion: "Unidades vendidas por producto en un periodo, con filtro por categoría.",
+    icono: <ShoppingCart className="size-5" />,
+    href: "/reportes/vendidos",
   },
   {
     titulo: "Mermas",

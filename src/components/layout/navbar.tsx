@@ -18,7 +18,7 @@ const modulos = [
   // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
   { href: "/mermas", label: "Mermas", visible: false },
   { href: "/ajustes", label: "Ajustes", visible: false },
-  { href: "/reportes", label: "Reportes", visible: false },
+  { href: "/reportes", label: "Reportes" }, // UT-36 / UT-44
   { href: "/usuarios", label: "Usuarios", visible: false },
 ];
 
