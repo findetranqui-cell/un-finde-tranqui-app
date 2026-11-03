@@ -20,7 +20,6 @@ import { cn, formatNumber, formatSoles } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardHeader } from "@/components/ui/card";
 import { LinkButton } from "@/components/ui/button";
-import { StockPill } from "@/components/ui/stock-pill";
 import { VentasChart } from "@/components/dashboard/ventas-chart";
 import { ProductosMasVendidos } from "@/components/dashboard/productos-mas-vendidos";
 import { MovimientosChart } from "@/components/dashboard/movimientos-chart";
@@ -108,29 +107,6 @@ export default async function DashboardPage({
     const query = params.toString();
     return query ? `/entradas/nueva?${query}` : "/entradas/nueva";
   })();
-  const compraStockMinimoHref = (() => {
-    const params = new URLSearchParams();
-    for (const producto of resumen.productosReposicion) {
-      params.append(
-        "item",
-        [
-          producto.id_producto,
-          Math.max(1, producto.cantidad_sugerida),
-          producto.sugerencia_compra?.precio_compra.toFixed(2) ?? "",
-        ].join(":"),
-      );
-    }
-    const proveedores = [...new Set(
-      resumen.productosReposicion
-        .map((producto) => producto.sugerencia_compra?.id_proveedor)
-        .filter((id): id is number => id !== undefined),
-    )];
-    if (proveedores.length === 1 && proveedores[0]) {
-      params.set("proveedor", String(proveedores[0]));
-    }
-    const query = params.toString();
-    return query ? `/entradas/nueva?${query}` : "/entradas/nueva";
-  })();
 
   return (
     <>
@@ -157,83 +133,6 @@ export default async function DashboardPage({
       <div className="mt-6">
         <ProductosMasVendidos />
       </div>
-
-      <Card className="mt-6">
-        <CardHeader title="Productos con stock actual ≤ stock mínimo" icon={<AlertTriangle className="size-4 text-warning" />} />
-        {resumen.productosReposicion.length === 0 ? (
-          <p className="p-5 text-sm text-muted">No hay productos que requieran reposición.</p>
-        ) : (
-          <>
-            <div className="overflow-x-auto">
-              <table className="w-full table-fixed text-sm">
-                <colgroup>
-                  <col className="w-[30%]" />
-                  <col className="w-[11%]" />
-                  <col className="w-[11%]" />
-                  <col className="w-[12%]" />
-                  <col className="w-[16%]" />
-                  <col className="w-[10%]" />
-                  <col className="w-[10%]" />
-                </colgroup>
-                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted">
-                  <tr>
-                    <th className="px-5 py-3 font-medium">Producto</th>
-                    <th className="px-3 py-3 text-right font-medium">Stock actual</th>
-                    <th className="px-3 py-3 text-right font-medium">Stock mínimo</th>
-                    <th className="px-3 py-3 font-medium">Estado</th>
-                    <th className="px-3 py-3 font-medium">Proveedor sugerido</th>
-                    <th className="px-3 py-3 text-right font-medium">Cantidad sugerida</th>
-                    <th className="px-5 py-3 text-right font-medium">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {resumen.productosReposicion.map((p) => (
-                    <tr key={p.id_producto} className="hover:bg-slate-50">
-                      <td className="px-5 py-3 font-medium text-slate-900">
-                        {p.nombre} <span className="text-muted">{p.capacidad}</span>
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono">{p.stock_actual}</td>
-                      <td className="px-3 py-3 text-right font-mono text-muted">{p.stock_minimo}</td>
-                      <td className="px-3 py-3">
-                        <StockPill actual={p.stock_actual} minimo={p.stock_minimo} />
-                      </td>
-                      <td className="px-3 py-3">
-                        {p.sugerencia_compra?.proveedor ?? <span className="text-muted">Seleccionar al comprar</span>}
-                      </td>
-                      <td className="px-3 py-3 text-right font-mono">{p.cantidad_sugerida}</td>
-                      <td className="px-5 py-3 text-right">
-                        <LinkButton
-                          variant="link"
-                          href={(() => {
-                            const params = new URLSearchParams({ producto: String(p.id_producto), cantidad: String(p.cantidad_sugerida) });
-                            if (p.sugerencia_compra) {
-                              params.set("proveedor", String(p.sugerencia_compra.id_proveedor));
-                              params.set("precio_compra", p.sugerencia_compra.precio_compra.toFixed(2));
-                            }
-                            return `/entradas/nueva?${params.toString()}`;
-                          })()}
-                        >
-                          Comprar
-                        </LinkButton>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-5 py-3 text-[13px]">
-              <p className="text-muted">
-                {resumen.productosReposicion.length === 1
-                  ? "1 producto requiere reposición."
-                  : `${resumen.productosReposicion.length} productos requieren reposición.`}
-              </p>
-              <LinkButton href={compraStockMinimoHref} variant="primary" className="h-8">
-                <ShoppingCart className="size-3.5" /> Registrar compra
-              </LinkButton>
-            </div>
-          </>
-        )}
-      </Card>
 
       <Card className="mt-6">
         <CardHeader title="Por reponer" icon={<AlertTriangle className="size-4 text-warning" />} />
