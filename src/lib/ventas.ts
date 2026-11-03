@@ -179,6 +179,15 @@ export async function obtenerCupoAnulacion(
   });
 
   if (error) {
+    // Algunas instalaciones antiguas aún no tienen la RPC. No debemos
+    // romper el listado de ventas mientras se aplica la migración correctiva;
+    // la RPC `anular_venta` seguirá siendo la barrera definitiva en la BD.
+    if (
+      error.code === "PGRST202" ||
+      error.message.toLowerCase().includes("estadisticas_anulaciones_mes")
+    ) {
+      return null;
+    }
     console.error("[ventas:obtenerCupoAnulacion]", error.message);
     return null;
   }
