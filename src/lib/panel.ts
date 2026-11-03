@@ -44,6 +44,7 @@ export interface ProductoReponer {
   ventasDiarias: number;
   diasRestantes: number | null;
   sugerido: number;
+  id_proveedor: number | null;
   proveedor: string | null;
   precio_compra: number | null;
 }
@@ -118,7 +119,7 @@ interface FilaCosto {
   id_producto: number;
   precio_compra: number | string;
   fecha_actualizacion: string;
-  proveedor: RelacionSimple<{ nombre: string }>;
+  proveedor: RelacionSimple<{ id_proveedor: number; nombre: string }>;
 }
 
 export async function getPanelDueno(diasGrafico: number): Promise<PanelDueno> {
@@ -150,7 +151,7 @@ export async function getPanelDueno(diasGrafico: number): Promise<PanelDueno> {
         .gte("fecha", inicioDiaLima(desde)),
       supabase
         .from("producto_proveedor")
-        .select("id_producto, precio_compra, fecha_actualizacion, proveedor(nombre)"),
+        .select("id_producto, precio_compra, fecha_actualizacion, proveedor(id_proveedor, nombre)"),
       supabase.from("merma").select("fecha, cantidad, costo_unitario").gte("fecha", inicioDiaLima(inicioMes)),
     ]);
     if (rv.error) throw new Error(`Supabase (venta): ${rv.error.message}`);
@@ -161,7 +162,7 @@ export async function getPanelDueno(diasGrafico: number): Promise<PanelDueno> {
 
   // Costo por producto = último precio de compra registrado; proveedor sugerido = el más barato
   const costo = new Map<number, number>();
-  const masBarato = new Map<number, { proveedor: string; precio: number }>();
+  const masBarato = new Map<number, { id_proveedor: number; proveedor: string; precio: number }>();
   const ultimaFecha = new Map<number, string>();
   for (const c of costos) {
     const precio = Number(c.precio_compra);
@@ -171,7 +172,14 @@ export async function getPanelDueno(diasGrafico: number): Promise<PanelDueno> {
     }
     const actual = masBarato.get(c.id_producto);
     if (!actual || precio < actual.precio) {
-      masBarato.set(c.id_producto, { proveedor: unico(c.proveedor)?.nombre ?? "—", precio });
+      const proveedor = unico(c.proveedor);
+      if (proveedor) {
+        masBarato.set(c.id_producto, {
+          id_proveedor: proveedor.id_proveedor,
+          proveedor: proveedor.nombre,
+          precio,
+        });
+      }
     }
   }
 
@@ -263,6 +271,7 @@ export async function getPanelDueno(diasGrafico: number): Promise<PanelDueno> {
         ventasDiarias: redondear(ventasDiarias),
         diasRestantes,
         sugerido,
+        id_proveedor: prov?.id_proveedor ?? null,
         proveedor: prov?.proveedor ?? null,
         precio_compra: prov?.precio ?? null,
       };

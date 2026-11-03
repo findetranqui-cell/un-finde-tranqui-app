@@ -41,10 +41,11 @@ type NuevoProducto = {
 };
 
 type CompraInicial = {
-  idProducto: number;
+  idProducto?: number;
   idProveedor?: number;
   cantidad?: number;
   precioCompra?: number;
+  items?: { idProducto: number; cantidad?: number; precioCompra?: number }[];
 };
 
 const NUEVO_PRODUCTO_VACIO: NuevoProducto = {
@@ -76,15 +77,25 @@ export function EntradaForm({
   const [compraPendiente, setCompraPendiente] = useState<EntradaInput | null>(null);
   const [registrandoCompra, setRegistrandoCompra] = useState(false);
   const productoCreadoPendiente = useRef<{ index: number; id: number } | null>(null);
-  const valoresIniciales = useMemo<EntradaInput>(() => ({
-    ...VACIO,
-    id_proveedor: compraInicial?.idProveedor ?? VACIO.id_proveedor,
-    items: [{
-      id_producto: compraInicial?.idProducto ?? 0,
-      cantidad: compraInicial?.cantidad ?? 1,
-      precio_compra: compraInicial?.precioCompra ?? 0,
-    }],
-  }), [compraInicial]);
+  const valoresIniciales = useMemo<EntradaInput>(() => {
+    const items = compraInicial?.items?.length
+      ? compraInicial.items.map((item) => ({
+        id_producto: item.idProducto,
+        cantidad: item.cantidad ?? 1,
+        precio_compra: item.precioCompra ?? 0,
+      }))
+      : [{
+        id_producto: compraInicial?.idProducto ?? 0,
+        cantidad: compraInicial?.cantidad ?? 1,
+        precio_compra: compraInicial?.precioCompra ?? 0,
+      }];
+
+    return {
+      ...VACIO,
+      id_proveedor: compraInicial?.idProveedor ?? VACIO.id_proveedor,
+      items,
+    };
+  }, [compraInicial]);
   const {
     register,
     control,

@@ -19,15 +19,36 @@ function numeroPositivo(value: string | string[] | undefined, entero = false) {
   return entero ? Math.floor(n) : n;
 }
 
+type CompraInicialItem = {
+  idProducto: number;
+  cantidad?: number;
+  precioCompra?: number;
+};
+
+function comprasIniciales(value: string | string[] | undefined): CompraInicialItem[] {
+  const valores = Array.isArray(value) ? value : value ? [value] : [];
+  return valores.flatMap((item) => {
+    const [idRaw, cantidadRaw, precioRaw] = item.split(":");
+    const idProducto = numeroPositivo(idRaw, true);
+    if (!idProducto) return [];
+    const cantidad = numeroPositivo(cantidadRaw, true);
+    const precioCompra = numeroPositivo(precioRaw);
+    return [{ idProducto, cantidad, precioCompra }];
+  });
+}
+
 export default async function NuevaEntradaPage({ searchParams }: Props) {
   const params = (await searchParams) ?? {};
+  const itemsIniciales = comprasIniciales(params.item);
   const idProducto = numeroPositivo(params.producto, true);
   const idProveedor = numeroPositivo(params.proveedor, true);
   const cantidad = numeroPositivo(params.cantidad, true);
   const precioCompra = numeroPositivo(params.precio_compra);
-  const compraInicial = idProducto
-    ? { idProducto, idProveedor, cantidad, precioCompra }
-    : undefined;
+  const compraInicial = itemsIniciales.length > 0
+    ? { items: itemsIniciales, idProveedor }
+    : idProducto
+      ? { idProducto, idProveedor, cantidad, precioCompra }
+      : undefined;
   const [categorias, proveedores, productos, usuario] = await Promise.all([
     getCategorias(),
     getProveedores(),
