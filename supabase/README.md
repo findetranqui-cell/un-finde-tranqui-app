@@ -62,6 +62,8 @@ entornos donde ya hay datos y no se quiere hacer `reset`.
 | `20261024010000_baja_proveedor_con_motivo.sql` | RPC `cambiar_estado_proveedor` + auditoría. | `SECURITY DEFINER`. |
 | `20261030000000_producto_proveedores_atomicos.sql` | RPC `actualizar_producto_con_proveedores` (UT-27). | Diff atómico con `FOR UPDATE`, auditoría, validación de compras registradas. |
 | `20261031000000_producto_proveedores_nombre_mensaje.sql` | Reemplaza la RPC anterior con nombres de proveedor en `RAISE EXCEPTION`. | Sin cambios funcionales; solo mensajes. |
+| `20261103000000_ajuste_especial_documento.sql` | Cabecera `documento_ajuste`; columnas nuevas en `ajuste_inventario` (`id_documento`, `costo_unitario`, `impacto`, `id_movimiento`) y `movimiento_inventario` (`id_documento_ajuste`). | Esquema UT-35. |
+| `20261103000001_rpc_ajuste_especial.sql` | RPC `registrar_ajuste_especial` (cabecera + N líneas + Kardex + auditoría, transaccional). | `SECURITY DEFINER`. |
 
 ## Usuarios y autenticación
 
@@ -147,7 +149,7 @@ autenticados con perfil `activo` y rol `administrador` pueden leer/escribir.
 |---|---|---|---|
 | `registrar_movimiento` | `(producto, tipo, cantidad, fecha, motivo, obs)` | INVOKER | Bloquea producto. |
 | `registrar_merma` | `(producto, cantidad, fecha, motivo, costo, obs)` | INVOKER | |
-| `registrar_ajuste` | `(producto, stock_fisico, fecha, motivo, obs)` | INVOKER | |
+| `registrar_ajuste` | `(producto, stock_fisico, fecha, motivo, obs)` | INVOKER | **Deprecado por UT-35** (single-product). Reemplazado por `registrar_ajuste_especial`. |
 | `sincronizar_alerta_stock` | `(producto)` | INVOKER | Crea/resuelve alertas. |
 
 ### Compras
@@ -165,6 +167,12 @@ autenticados con perfil `activo` y rol `administrador` pueden leer/escribir.
 | `anular_venta` | `(id_venta, motivo, ip, estación)` | DEFINER | Valida cupo 30 % mensual. |
 | `estadisticas_anulaciones_mes` | `(id_usuario, mes)` | INVOKER | Consulta solo lectura. |
 
+### Ajustes especiales (UT-35)
+
+| RPC | Firma | Modo | Notas |
+|---|---|---|---|
+| `registrar_ajuste_especial` | `(items jsonb, observacion text, ip text, estacion text)` | DEFINER | Cabecera `documento_ajuste` + N líneas + Kardex + auditoría. Bloquea productos con `FOR UPDATE` ordenado. Omite filas con diferencia 0. Valida `motivo` contra los tres motivos formales y `stock_fisico ≥ 0` (CA 3 y CA 4 del HU). |
+
 ### Sugerencias y dashboard (UT-247)
 
 | RPC | Firma | Modo | Notas |
@@ -179,6 +187,7 @@ autenticados con perfil `activo` y rol `administrador` pueden leer/escribir.
 |---|---|---|---|
 | `cambiar_estado_producto` | `(id, estado, motivo)` | DEFINER | Auditoría en `auditoria`. |
 | `cambiar_estado_proveedor` | `(id, estado, motivo)` | DEFINER | Auditoría en `auditoria`. |
+| `cambiar_estado_categoria` | `(id, estado, motivo)` | DEFINER | Auditoría en `auditoria`. |
 
 ### Asociación de proveedores (UT-27)
 
@@ -268,3 +277,11 @@ de esquemas.
   funciones nuevas (PostgREST cachea el esquema hasta que se le notifica).
 - **Mensajes de error**: `RAISE EXCEPTION` con texto en español, apto para
   mostrar al usuario tal cual (llega a HTTP 400 vía `errorBD` en `src/lib/*.ts`).
+- **RPC con `auth.uid()` → endpoint con `clienteSesionBackend`.** Toda RPC
+  `SECURITY DEFINER` que lea `auth.uid()` (por ejemplo `registrar_ajuste_especial`)
+  **debe** invocarse desde un endpoint que use `clienteSesionBackend()`, no
+  `clienteBackend()`. Con el admin client (service role) el JWT no viaja,
+  `auth.uid()` llega `null` y la RPC rechaza incluso a un administrador válido.
+  Es el bug que se corrigió en productos, categorías, proveedores, entradas y
+  ventas; la suite `tests/api-ajustes.test.ts` verifica explícitamente que este
+  endpoint no reintroduce el problema.

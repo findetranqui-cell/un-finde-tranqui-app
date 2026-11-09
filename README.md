@@ -64,6 +64,8 @@ Esa carpeta es la única fuente de verdad: no hay scripts SQL sueltos fuera de a
 | `20261023000001_ventas_por_producto.sql` | RPC de lectura para el top de más vendidos (UT-247). |
 | `20261030000000_producto_proveedores_atomicos.sql` | RPC atómica que aplica diff de proveedores al editar un producto (UT-27). |
 | `20261031000000_producto_proveedores_nombre_mensaje.sql` | Reemplaza la RPC anterior con nombres de proveedor en los mensajes de error. |
+| `20261103000000_ajuste_especial_documento.sql` | Cabecera `documento_ajuste` + columnas `id_documento`, `costo_unitario`, `impacto`, `id_movimiento` en `ajuste_inventario`; `id_documento_ajuste` en `movimiento_inventario`. |
+| `20261103000001_rpc_ajuste_especial.sql` | RPC `registrar_ajuste_especial`: cabecera + N líneas + Kardex + auditoría en una transacción. |
 
 Ver **`supabase/README.md`** para el detalle de cada archivo, cómo aplicarlas, cómo crear usuarios y cómo extender los roles.
 
@@ -127,12 +129,15 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 | GET | `/api/ventas/:id` | Consulta el detalle y la trazabilidad de una venta | Inventario |
 | PUT | `/api/ventas/:id` | Edita una venta mediante reversa y nueva versión | Inventario |
 | PATCH | `/api/ventas/:id` | Anula una venta y devuelve sus productos al stock | Inventario |
+| POST | `/api/ajustes` | Registra un ajuste especial multiproducto con trazabilidad (IP, supervisor, impacto neto). 201 OK, 400 (validación CA 3 / CA 4 / sin diferencias), 401 sin sesión, 500 (RPC no disponible) | UT-35 |
 | GET | `/api/compras-sugeridas/sugerencias` | Sin `id_proveedor` → proveedores con productos bajo mínimo y ventas en el periodo. Con `id_proveedor` → productos sugeridos de ese proveedor. | UT-247 |
 | GET | `/api/dashboard/productos-mas-vendidos` | Top N de productos por cantidad vendida en un periodo, con stock y mínimo | UT-247 |
 
 Los **movimientos, mermas y ajustes no tienen endpoint REST**: van por Server Actions
 (`src/app/actions/inventario.ts`), que llaman a las RPC transaccionales de PostgreSQL
 para registrar y actualizar stock en una sola transacción.
+
+> **Nota (UT-35):** el flujo de **ajuste especial multiproducto** sí tiene endpoint REST (`POST /api/ajustes`) porque necesita capturar `x-forwarded-for` y `x-estacion` del request para la auditoría avanzada. La Server Action `registrarAjuste` queda deprecada y solo sirve al flujo single-product heredado de UT-25/UT-29.
 
 ### Convenciones de la API
 
@@ -142,7 +147,7 @@ para registrar y actualizar stock en una sola transacción.
 - **Éxito:** `{ data, mensaje }` con el código 201 (creación) o 200 (actualización).
 - Los mensajes de error que devuelve el backend son **de dominio** (aptos para mostrar en el toast del formulario). Los detalles técnicos quedan en el log del servidor.
 - Los endpoints de **solo lectura** nuevos (`/api/compras-sugeridas/sugerencias` y `/api/dashboard/productos-mas-vendidos`) devuelven `{ data }` sin `mensaje` y mapean los `RAISE EXCEPTION` de PostgreSQL (código `P0001`) a HTTP 400 con el mensaje tal cual, porque están redactados para el usuario final.
-- **RPCs que identifican al responsable** (leen `auth.uid()` internamente, como `actualizar_producto_con_proveedores`, `registrar_entrada`, `registrar_venta`): los endpoints que las llaman usan **`clienteSesionBackend()`** (conserva el JWT) y no `clienteBackend()` (que puede devolver el admin client con `SERVICE_ROLE_KEY` y sin sesión). Este patrón se aplica en `entradas.ts`, `ventas.ts` y `productos/[id]/route.ts` desde UT-27.
+- **RPCs que identifican al responsable** (leen `auth.uid()` internamente, como `actualizar_producto_con_proveedores`, `registrar_entrada`, `registrar_venta`, `registrar_ajuste_especial`): los endpoints que las llaman usan **`clienteSesionBackend()`** (conserva el JWT) y no `clienteBackend()` (que puede devolver el admin client con `SERVICE_ROLE_KEY` y sin sesión). Este patrón se aplica en `entradas.ts`, `ventas.ts`, `productos/[id]/route.ts` y `ajustes/route.ts` desde UT-27/UT-35.
 
 ### Verificación manual
 
@@ -190,6 +195,20 @@ y el endpoint deben rechazarlos.
    - La RPC `actualizar_producto_con_proveedores` corre `FOR UPDATE` sobre el producto
      y sus filas de `producto_proveedor`, y aplica diff (añadidos / eliminados / cambios
      de precio) en una sola transacción.
+8. **UT-35 · Ajuste especial multiproducto** — verifica el flujo completo:
+   - Entra a `/ajustes/nuevo` (nav: **Ajustes** → **Nuevo ajuste**). La grilla debe estar vacía con un `EmptyState` "Aún no hay productos en el ajuste".
+   - Escribe el nombre de un producto en el buscador → aparece la lista con `nombre · capacidad` y stock actual. Selecciona uno → se inserta una fila con **Stock teórico**, **Costo unitario** (o "Sin costo" si no tiene proveedor), **Stock físico** vacío y **Motivo** en "Selecciona…".
+   - Repite con un segundo producto (uno con costo real, otro sin proveedor) para cubrir ambos casos.
+   - Digita `stock_fisico` en la primera fila igual al teórico → columna **Ajuste** muestra "Sin variación" en pill neutral, el motivo se deshabilita en "No aplica" y se muestra un `Alert` informando cuántas filas se omitirán del Kardex (CA 6).
+   - En la segunda fila, digita `stock_fisico` menor al teórico → **Ajuste** `−N` en rojo, **Impacto** `−S/ X` en rojo. Cambia el valor a mayor al teórico → `+N` en verde, impacto `+S/ X` en verde. Verifica que el **Impacto neto** global en el pie cambia en tiempo real (CA 2 y CA 5).
+   - Intenta confirmar sin motivo en una fila con diferencia ≠ 0 → error inline "Debe seleccionar un motivo de ajuste válido para cada producto afectado" + toast "Revisa los campos marcados en rojo" (CA 4).
+   - Ingresa un `stock_fisico` negativo → error inline "No se puede realizar un ajuste de salida mayor al stock registrado en el sistema" (CA 3).
+   - Con todo válido, clic en **Aplicar ajuste general** → se abre el modal de confirmación con secciones **Ingresos (+)**, **Salidas (−)** y **Impacto neto** (CA 7).
+   - Clic en **Cancelar / Regresar** → el modal se cierra **sin perder** filas ni valores digitados (CA 8).
+   - Vuelve a abrir el modal y clic en **Sí, aplicar al Kardex** → toast de éxito con conteo de líneas, redirección a `/ajustes` (CA 9).
+   - En **Supabase Studio** verifica: 1 fila en `documento_ajuste` (con `id_usuario`, `ip_registro`, `estacion`, `lineas_procesadas`, `impacto_financiero`), N filas en `ajuste_inventario` (solo con `diferencia ≠ 0`, con `id_documento` y `id_movimiento`), N filas en `movimiento_inventario` (`entrada` o `salida` según signo, con `id_documento_ajuste`), 1 fila en `auditoria` (`tabla='documento_ajuste'`). `producto.stock_actual` actualizado a `stock_fisico` en cada producto afectado (CA 10 y CA 11).
+   - En `/ajustes` el historial debe mostrar las nuevas filas agrupadas por `#documento`, con las columnas **Documento** e **Impacto** visibles. Las filas antiguas (pre-UT-35) muestran `—`. El KPI "Impacto financiero neto" aparece en el resumen superior.
+   - Regresión API: `POST /api/ajustes` con `items: []` → 400; con `stock_fisico: -1` → 400 "No se puede realizar un ajuste de salida mayor al stock registrado en el sistema"; con `motivo: "Otro"` → 400 "Debe seleccionar un motivo de ajuste válido para cada producto afectado"; sin sesión → 401; con RPC no migrada → 500 "El servicio de ajustes no está disponible".
 
 ## Pantallas incluidas
 
@@ -211,7 +230,8 @@ y el endpoint deben rechazarlos.
 | `/movimientos` | Historial de movimientos | UT-31 (básico) |
 | `/movimientos/nuevo` | Entrada / salida con vista previa de stock | UT-30 |
 | `/mermas/nuevo` | Registro de merma con costo total | UT-21, UT-22 |
-| `/ajustes/nuevo` | Ajuste contra stock físico con diferencia | UT-25, UT-35, UT-29 |
+| `/ajustes` | Historial de ajustes con documento, costo e impacto financiero neto | UT-32, UT-37, UT-35 |
+| `/ajustes/nuevo` | Ajuste especial multiproducto con autocompletado, impacto en vivo y modal de confirmación | UT-35 |
 | `/categorias`, `/proveedores`, `/reportes`, `/usuarios` | Pendientes (placeholder) | — |
 
 ## Pruebas
@@ -224,7 +244,7 @@ Cubren los endpoints REST (`tests/api-*.test.ts`). Mockean la sesión de Supabas
 y su cliente para no tocar la BD real. Verifican validación Zod, autenticación,
 reglas de negocio (unicidad de nombres, por ejemplo) y forma de las respuestas.
 La lógica de dominio (`validations.ts`, `productos.ts`, `categorias.ts`,
-`compras-sugeridas.ts`, `dashboard.ts`) se ejecuta tal cual, sin mocks.
+`compras-sugeridas.ts`, `dashboard.ts`, `ajustes.ts`) se ejecuta tal cual, sin mocks.
 
 Suites relacionadas con UT-247:
 
@@ -241,6 +261,16 @@ Suites relacionadas con UT-27:
   por el checklist manual de la sección "Verificación manual", paso 7).
 - `tests/api-producto-detalle.test.ts` — ajustado para reflejar el uso de
   `clienteSesionBackend` en el `PUT`.
+
+Suites relacionadas con UT-35:
+
+- `tests/ajuste-especial-validation.test.ts` — schemas Zod del ajuste especial:
+  mensajes literales del CA 3 y CA 4, duplicados, límites (1..200 filas),
+  observación ≤ 500 caracteres.
+- `tests/api-ajustes.test.ts` — handler `POST /api/ajustes`: happy path (incluida
+  la verificación de que **no** se llama a `clienteBackend`), captura de
+  `x-forwarded-for`/`x-estacion`, 400 de Zod con los mensajes del HU, 401 sin
+  sesión, mapeo de `P0001`/`PGRST202`, y modo prueba.
 
 ## Variables de entorno
 
@@ -275,6 +305,15 @@ porque en alta no hay pares previos ni compras que bloqueen.
   sola transacción. La **compra sugerida** reutiliza este mismo endpoint con
   `tipo_documento='otro'`: no hay una entidad paralela; la compra queda como una
   compra normal en `/entradas`.
+- **Ajuste especial (UT-35):** formulario multiproducto → `POST /api/ajustes` → RPC
+  `registrar_ajuste_especial`. La RPC agrupa N líneas en un `documento_ajuste`,
+  bloquea los productos con `FOR UPDATE` ordenado, omite filas con diferencia 0,
+  escribe el Kardex por cada línea efectiva (entrada si sobrante, salida si faltante),
+  actualiza `stock_actual` y registra auditoría con IP, estación e impacto financiero.
+  El costo unitario se toma del último `producto_proveedor.precio_compra`; si no hay
+  proveedor, el impacto de esa línea es 0 ("Sin costo" en la UI). El endpoint usa
+  `clienteSesionBackend()` porque la RPC es `SECURITY DEFINER` y lee `auth.uid()`
+  para el supervisor firmante.
 - **Sugerencias de compra (UT-247):** dos RPC de **solo lectura** (`proveedores_con_sugerencias`
   y `sugerencias_compra`) más una tercera para el ranking del dashboard
   (`ventas_por_producto`). El generador es una UI del cliente que consulta esas RPC
@@ -298,4 +337,9 @@ solo mejora la experiencia.
 - **`PUT /api/productos/:id` y `POST /api/productos` usan clientes distintos** por
 una razón funcional: el `PUT` invoca una RPC que lee `auth.uid()` y necesita el JWT
 (`clienteSesionBackend`); el `POST` no (`clienteBackend` o admin client funcionan igual).
-El mismo criterio ya regía para `entradas.ts` y `ventas.ts`.
+El mismo criterio ya regía para `entradas.ts`, `ventas.ts` y desde UT-35 para
+`ajustes/route.ts`.
+- El flujo **single-product** de ajustes (`AjusteForm`, Server Action `registrarAjuste`,
+  `ajusteSchema`, RPC `registrar_ajuste` y catálogo `MOTIVOS_AJUSTE`) queda **deprecado**
+  tras UT-35. Se conserva funcional hasta la limpieza posterior; no se debe usar en
+  pantallas nuevas.
