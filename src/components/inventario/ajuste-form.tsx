@@ -13,7 +13,15 @@ import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { ProductoSelect, type ProductoOpcion } from "./producto-select";
 
-/** UT-25 / UT-35 / UT-29: Ajuste de inventario contra stock físico. */
+/**
+ * @deprecated UT-25/UT-29 (single-product).
+ *
+ * Reemplazado por `AjusteEspecialForm` (UT-35), que soporta varias filas
+ * con autocompletado de producto, impacto neto en vivo y confirmación en
+ * modal. Este componente se conserva hasta la limpieza posterior (Fase 11)
+ * para no romper consumidores externos; no se debe usar en pantallas
+ * nuevas.
+ */
 export function AjusteForm({ productos, usuario }: { productos: ProductoOpcion[]; usuario: string }) {
   const router = useRouter();
 
