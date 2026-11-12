@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Search } from "lucide-react";
 import { MOTIVOS_MERMA } from "@/lib/validations";
-import { cn, formatSoles } from "@/lib/utils";
+import { cn, codigoMerma, formatSoles } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ const fmtFecha = new Intl.DateTimeFormat("es-PE", {
 
 export type FilaMerma = {
   id_merma: number;
+  id_documento_merma: number | null;
   fecha: string;
   producto: string;
   marca: string;
@@ -39,10 +40,22 @@ export function MermasTable({ mermas }: { mermas: FilaMerma[] }) {
   const [motivo, setMotivo] = useState("todos");
   const [pagina, setPagina] = useState(1);
 
+  // Motivos actuales + los que existan en registros anteriores.
+  const motivos = useMemo(
+    () => Array.from(new Set<string>([...MOTIVOS_MERMA, ...mermas.map((m) => m.motivo)])),
+    [mermas],
+  );
+
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return mermas
-      .filter((m) => !q || m.producto.toLowerCase().includes(q) || m.marca.toLowerCase().includes(q))
+      .filter(
+        (m) =>
+          !q ||
+          m.producto.toLowerCase().includes(q) ||
+          m.marca.toLowerCase().includes(q) ||
+          (m.id_documento_merma !== null && codigoMerma(m.id_documento_merma).toLowerCase().includes(q)),
+      )
       .filter((m) => motivo === "todos" || m.motivo === motivo);
   }, [mermas, busqueda, motivo]);
 
@@ -57,7 +70,7 @@ export function MermasTable({ mermas }: { mermas: FilaMerma[] }) {
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <Input
-            placeholder="Buscar por producto o marca…"
+            placeholder="Buscar por producto, marca o documento…"
             className="pl-9"
             value={busqueda}
             onChange={(e) => { setBusqueda(e.target.value); setPagina(1); }}
@@ -71,7 +84,7 @@ export function MermasTable({ mermas }: { mermas: FilaMerma[] }) {
           aria-label="Filtrar por motivo"
         >
           <option value="todos">Todos los motivos</option>
-          {MOTIVOS_MERMA.map((m) => <option key={m} value={m}>{m}</option>)}
+          {motivos.map((m) => <option key={m} value={m}>{m}</option>)}
         </Select>
       </div>
 
@@ -80,6 +93,7 @@ export function MermasTable({ mermas }: { mermas: FilaMerma[] }) {
           <thead className="bg-slate-50 text-left text-xs tracking-wide text-muted uppercase">
             <tr>
               <th className="px-4 py-3 font-medium">Fecha</th>
+              <th className="px-4 py-3 font-medium">Documento</th>
               <th className="px-4 py-3 font-medium">Producto</th>
               <th className="px-4 py-3 text-right font-medium">Cant.</th>
               <th className="px-4 py-3 font-medium">Motivo</th>
@@ -91,7 +105,7 @@ export function MermasTable({ mermas }: { mermas: FilaMerma[] }) {
           <tbody className="divide-y divide-border">
             {visibles.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-muted">
+                <td colSpan={8} className="px-4 py-10 text-center text-muted">
                   No se encontraron mermas con esos filtros.
                 </td>
               </tr>
@@ -99,6 +113,9 @@ export function MermasTable({ mermas }: { mermas: FilaMerma[] }) {
             {visibles.map((m) => (
               <tr key={m.id_merma} className="hover:bg-slate-50" title={m.observaciones ?? undefined}>
                 <td className="px-4 py-3 font-mono whitespace-nowrap text-muted">{fmtFecha.format(new Date(m.fecha))}</td>
+                <td className="px-4 py-3 font-mono whitespace-nowrap text-xs">
+                  {m.id_documento_merma !== null ? codigoMerma(m.id_documento_merma) : <span className="text-muted">—</span>}
+                </td>
                 <td className="px-4 py-3">
                   <div className="font-medium text-slate-900">{m.producto}</div>
                   {m.marca && <div className="text-xs text-muted">{m.marca}</div>}

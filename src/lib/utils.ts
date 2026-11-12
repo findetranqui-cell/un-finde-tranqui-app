@@ -43,3 +43,13 @@ export function ahoraLocal() {
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
 }
+
+/** Código visible del documento de merma: MER-000012. */
+export function codigoMerma(id: number) {
+  return `MER-${String(id).padStart(6, "0")}`;
+}
+
+/** Código corto del producto para tablas: P-0007. */
+export function codigoProducto(id: number) {
+  return `P-${String(id).padStart(4, "0")}`;
+}
