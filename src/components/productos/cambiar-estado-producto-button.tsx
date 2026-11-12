@@ -1,13 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { estadoProductoSchema } from "@/lib/validations";
-import { Modal } from "@/components/ui/modal";
-import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Field, Textarea } from "@/components/ui/field";
+import { MOTIVOS_BAJA_PRODUCTO } from "@/lib/validations";
+import { MotivoModal } from "@/components/shared/motivo-modal";
+import { ReactivarModal } from "@/components/shared/reactivar-modal";
 
+/**
+ * Botón "Dar de baja" / "Reactivar" de un producto.
+ *
+ * Fase 6:
+ *   - Baja → `MotivoModal` compartido con el catálogo `MOTIVOS_BAJA_PRODUCTO`
+ *     (select + "Otros" → textarea). La validación del motivo (≥5 chars) la
+ *     hace el modal; el backend la repite por seguridad.
+ *   - Reactivar → modal compartido que muestra la razón de la baja, igual que
+ *     categorías y proveedores.
+ */
 export function CambiarEstadoProductoButton({
   idProducto,
   nombre,
@@ -20,52 +28,73 @@ export function CambiarEstadoProductoButton({
   onSuccess?: () => void;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const [motivo, setMotivo] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [cargando, setCargando] = useState(false);
+  const [motivoBaja, setMotivoBaja] = useState<string | null>(null);
+  const [cargandoMotivo, setCargandoMotivo] = useState(false);
   const darDeBaja = estado === "activo";
 
+  useEffect(() => {
+    if (!abierto || darDeBaja) return;
+    let cancelado = false;
+    setCargandoMotivo(true);
+    fetch(`/api/productos/${idProducto}`)
+      .then((respuesta) => respuesta.json())
+      .then((json: { data?: { motivo_baja?: string | null } }) => {
+        if (!cancelado) setMotivoBaja(json.data?.motivo_baja ?? null);
+      })
+      .catch(() => {
+        if (!cancelado) setMotivoBaja(null);
+      })
+      .finally(() => {
+        if (!cancelado) setCargandoMotivo(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [abierto, darDeBaja, idProducto]);
+
   function abrir() {
-    setMotivo("");
-    setError(null);
+    setMotivoBaja(null);
     setAbierto(true);
   }
 
   function cerrar() {
-    if (!cargando) setAbierto(false);
+    setAbierto(false);
   }
 
-  async function confirmar() {
-    const validado = estadoProductoSchema.safeParse({
-      estado: darDeBaja ? "inactivo" : "activo",
-      motivo: darDeBaja ? motivo : "",
+  /**
+   * Llamado por `MotivoModal` al confirmar la baja. Si falla, lanza un
+   * `Error` que el propio modal muestra inline; si resuelve, el modal se
+   * cierra solo y se llama a `onSuccess`.
+   */
+  async function confirmarBaja(motivo: string) {
+    const res = await fetch(`/api/productos/${idProducto}/estado`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado: "inactivo", motivo }),
     });
-    if (!validado.success) {
-      setError(validado.error.issues[0]?.message ?? "Motivo inválido");
-      return;
+    const json: { error?: string; mensaje?: string } = await res
+      .json()
+      .catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(json.error ?? `Error ${res.status} al dar de baja el producto`);
     }
+    toast.success(json.mensaje ?? "Producto dado de baja");
+    onSuccess?.();
+  }
 
-    setCargando(true);
-    setError(null);
-    try {
-      const respuesta = await fetch(`/api/productos/${idProducto}/estado`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(validado.data),
-      });
-      const json: { error?: string; mensaje?: string } = await respuesta.json().catch(() => ({}));
-      if (!respuesta.ok) {
-        setError(json.error ?? "No se pudo actualizar el estado del producto");
-        return;
-      }
-      toast.success(json.mensaje ?? (darDeBaja ? "Producto dado de baja" : "Producto reactivado"));
-      setAbierto(false);
-      onSuccess?.();
-    } catch {
-      setError("No se pudo conectar con el servidor");
-    } finally {
-      setCargando(false);
-    }
+  /** Reactivación: no pide un motivo nuevo y muestra la razón registrada. */
+  async function confirmarReactivar() {
+    const res = await fetch(`/api/productos/${idProducto}/estado`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estado: "activo", motivo: "" }),
+    });
+    const json: { error?: string; mensaje?: string } = await res
+      .json()
+      .catch(() => ({}));
+    if (!res.ok) throw new Error(json.error ?? "No se pudo reactivar el producto");
+    toast.success(json.mensaje ?? "Producto reactivado");
+    onSuccess?.();
   }
 
   return (
@@ -73,59 +102,43 @@ export function CambiarEstadoProductoButton({
       <button
         type="button"
         onClick={abrir}
-        className={darDeBaja ? "ml-3 text-danger hover:underline" : "ml-3 text-brand hover:underline"}
+        className={darDeBaja ? "text-danger hover:underline" : "text-brand hover:underline"}
       >
         {darDeBaja ? "Dar de baja" : "Reactivar"}
       </button>
 
-      {abierto && (
-        <Modal
-          titulo={darDeBaja ? "Dar de baja producto" : "Reactivar producto"}
-          onClose={cerrar}
-          footer={
-            <>
-              <Button variant="secondary" onClick={cerrar} disabled={cargando}>Cancelar</Button>
-              <Button variant={darDeBaja ? "danger" : "primary"} onClick={confirmar} disabled={cargando}>
-                {cargando ? "Guardando…" : darDeBaja ? "Dar de baja" : "Reactivar"}
-              </Button>
-            </>
+      {abierto && darDeBaja && (
+        <MotivoModal
+          titulo="Dar de baja producto"
+          descripcion={
+            <div className="space-y-2">
+              <p>
+                Producto: <strong>{nombre}</strong>
+              </p>
+              <p>
+                El producto dejará de aparecer al registrar ventas. El cambio quedará
+                registrado en el historial.
+              </p>
+            </div>
           }
-        >
-          <div className="space-y-4">
-            <Alert tone={darDeBaja ? "warning" : "info"} title={darDeBaja ? "Antes de continuar" : "Reactivar producto"}>
-              {darDeBaja ? (
-                <p>El producto dejará de aparecer al registrar ventas. El cambio quedará registrado en el historial.</p>
-              ) : (
-                <p>El producto volverá a estar disponible para las operaciones del inventario.</p>
-              )}
-            </Alert>
-            <p className="text-sm text-slate-700">Producto: <strong>{nombre}</strong></p>
-            {darDeBaja && (
-              <>
-                <Field
-                  label="Motivo de la baja"
-                  htmlFor="motivo-baja-producto"
-                  required
-                  error={error ?? undefined}
-                  hint={!error ? "Mínimo 5 caracteres." : undefined}
-                >
-                  <Textarea
-                    id="motivo-baja-producto"
-                    value={motivo}
-                    onChange={(e) => { setMotivo(e.target.value); if (error) setError(null); }}
-                    maxLength={255}
-                    rows={3}
-                    placeholder="Ej: Producto descontinuado, dañado o fuera de catálogo…"
-                    autoFocus
-                    aria-invalid={!!error}
-                  />
-                </Field>
-                <p className="text-right text-xs text-muted">{motivo.trim().length}/255</p>
-              </>
-            )}
-            {!darDeBaja && error && <p className="text-sm text-danger" role="alert">{error}</p>}
-          </div>
-        </Modal>
+          motivos={MOTIVOS_BAJA_PRODUCTO}
+          etiquetaMotivo="Motivo de la baja"
+          textoConfirmar="Dar de baja"
+          tonoBoton="danger"
+          onConfirmar={confirmarBaja}
+          onClose={() => setAbierto(false)}
+        />
+      )}
+
+      {abierto && !darDeBaja && (
+        <ReactivarModal
+          entidad="producto"
+          nombre={nombre}
+          motivoBaja={motivoBaja}
+          cargandoMotivo={cargandoMotivo}
+          onConfirmar={confirmarReactivar}
+          onClose={cerrar}
+        />
       )}
     </>
   );

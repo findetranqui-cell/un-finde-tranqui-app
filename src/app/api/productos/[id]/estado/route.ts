@@ -1,14 +1,20 @@
 /**
  * UT-248: baja/reactivación de un producto con motivo obligatorio al darlo de baja.
  * PATCH /api/productos/:id/estado con { estado: "activo" | "inactivo", motivo?: string }
+ *
+ * Fix de cliente Supabase: la RPC `cambiar_estado_producto` es SECURITY DEFINER
+ * y valida `auth.uid()` internamente. Se debe usar `clienteSesionBackend()` para
+ * conservar el JWT del usuario. Con `clienteBackend()` (que puede devolver el
+ * admin client si hay `SUPABASE_SERVICE_ROLE_KEY`) el `auth.uid()` llega null
+ * y la RPC responde "Solo un administrador activo…" aunque el usuario sí lo sea.
  */
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   actualizarEstadoProducto,
-  clienteBackend,
   validarEstadoProducto,
 } from "@/lib/productos";
+import { clienteSesionBackend } from "@/lib/supabase/backend";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 
 function idValido(id: string) {
@@ -39,7 +45,8 @@ export async function PATCH(
     return NextResponse.json({ data: { id_producto: id, ...validado.data }, mensaje: "Estado actualizado (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteBackend();
+  // FIX: clienteSesionBackend() en lugar de clienteBackend() — la RPC necesita auth.uid().
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
   const resultado = validado.data.motivo

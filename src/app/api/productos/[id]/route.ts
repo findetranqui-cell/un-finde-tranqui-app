@@ -20,7 +20,7 @@ import { revalidatePath } from "next/cache";
 import { getProducto } from "@/lib/data";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { actualizarProducto, validarProducto } from "@/lib/productos";
+import { actualizarProducto, getMotivoBajaProducto, validarProducto } from "@/lib/productos";
 
 function idValido(id: string) {
   const n = Number(id);
@@ -33,7 +33,13 @@ export async function GET(_req: NextRequest, ctx: RouteContext<"/api/productos/[
   try {
     const producto = await getProducto(id);
     if (!producto) return NextResponse.json({ error: "El producto no existe" }, { status: 404 });
-    return NextResponse.json({ data: producto });
+    let motivoBaja: string | null = null;
+    try {
+      motivoBaja = await getMotivoBajaProducto(id);
+    } catch {
+      // La consulta del historial no debe impedir consultar o editar el producto.
+    }
+    return NextResponse.json({ data: { ...producto, motivo_baja: motivoBaja } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }

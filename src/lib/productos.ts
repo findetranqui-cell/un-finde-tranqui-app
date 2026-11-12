@@ -7,6 +7,8 @@
  */
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { supabaseConfigurado } from "./supabase/config";
+import { createClient } from "./supabase/server";
 import type { Resultado } from "./resultado";
 import {
   estadoProductoSchema,
@@ -18,6 +20,26 @@ import {
 // Re-exports para no romper imports existentes.
 export type { Resultado } from "./resultado";
 export { clienteBackend } from "./supabase/backend";
+
+/** Recupera la razón de la baja más reciente para mostrarla al reactivar. */
+export async function getMotivoBajaProducto(id: number): Promise<string | null> {
+  if (!supabaseConfigurado) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("auditoria")
+    .select("detalle")
+    .eq("tabla", "producto")
+    .eq("id_registro", id)
+    .eq("accion", "baja")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const detalle = data?.detalle;
+  if (!detalle || typeof detalle !== "object" || Array.isArray(detalle)) return null;
+  const motivo = (detalle as Record<string, unknown>).motivo;
+  return typeof motivo === "string" && motivo.trim() ? motivo : null;
+}
 
 /** Valida el cuerpo de la petición con el mismo schema del formulario. */
 export function validarProducto(body: unknown): Resultado<ProductoInput> {

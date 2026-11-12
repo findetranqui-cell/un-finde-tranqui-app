@@ -11,12 +11,23 @@ import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { EditarCategoriaModal } from "./editar-categoria-modal";
+import { CambiarEstadoCategoriaModal } from "./cambiar-estado-categoria-modal";
 
 const POR_PAGINA = 8;
 
 export type CategoriaConConteo = Categoria & { productos: number };
 type Columna = "id_categoria" | "nombre" | "productos";
 
+/**
+ * Listado de categorías.
+ *
+ * El botón de estado ahora diferencia dos flujos:
+ *   - "Dar de baja" (categoría activa) → abre `<CambiarEstadoCategoriaModal>`
+ *     que pide un motivo del catálogo `MOTIVOS_BAJA_CATEGORIA` (con "Otros"
+ *     → textarea).
+ *   - "Activar" (categoría inactiva) → PATCH directo sin modal, igual que en
+ *     productos y proveedores.
+ */
 export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo[] }) {
   const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
@@ -25,6 +36,7 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
   const [pagina, setPagina] = useState(1);
   const [procesando, setProcesando] = useState<number | null>(null);
   const [idCategoriaEditando, setIdCategoriaEditando] = useState<number | null>(null);
+  const [idCategoriaBaja, setIdCategoriaBaja] = useState<number | null>(null);
 
   const filtradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -45,46 +57,41 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
   const paginaActual = Math.min(pagina, totalPaginas);
   const visibles = filtradas.slice((paginaActual - 1) * POR_PAGINA, paginaActual * POR_PAGINA);
 
+  const categoriaBaja = idCategoriaBaja !== null
+    ? categorias.find((c) => c.id_categoria === idCategoriaBaja) ?? null
+    : null;
+
   function ordenarPor(col: Columna) {
     setOrden((o) => ({ col, asc: o.col === col ? !o.asc : true }));
   }
 
-  // UT-13: activar / desactivar
-  async function cambiarEstado(c: CategoriaConConteo) {
-    const nuevo = c.estado === "activo" ? "inactivo" : "activo";
-    if (
-      nuevo === "inactivo" &&
-      c.productos > 0 &&
-      !window.confirm(
-        `"${c.nombre}" tiene ${c.productos} producto(s). Al desactivarla ya no aparecerá al registrar productos nuevos. ¿Continuar?`,
-      )
-    ) {
-      return;
-    }
-
+  // UT-13: reactivar sin modal (solo la baja exige motivo).
+  async function reactivar(c: CategoriaConConteo) {
     setProcesando(c.id_categoria);
     try {
       const res = await fetch(`/api/categorias/${c.id_categoria}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ estado: nuevo }),
+        body: JSON.stringify({ estado: "activo" }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        toast.error("No se pudo cambiar el estado", {
-          description: json.error ?? `Error ${res.status} al cambiar el estado`,
+        toast.error("No se pudo reactivar la categoría", {
+          description: json.error ?? `Error ${res.status} al reactivar la categoría`,
         });
         return;
       }
-      toast.success(nuevo === "activo" ? "Categoría activada" : "Categoría desactivada", {
-        description: c.nombre,
-      });
+      toast.success("Categoría activada", { description: c.nombre });
       router.refresh();
     } catch {
       toast.error("No se pudo conectar con el servidor");
     } finally {
       setProcesando(null);
     }
+  }
+
+  function darDeBaja(c: CategoriaConConteo) {
+    setIdCategoriaBaja(c.id_categoria);
   }
 
   const encabezado = (col: Columna, label: string, alinearDerecha = false) => {
@@ -164,14 +171,19 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
                   </button>
                   <span className="mx-2 text-border">|</span>
                   <button
-                    onClick={() => cambiarEstado(c)}
+                    type="button"
+                    onClick={() => (c.estado === "activo" ? darDeBaja(c) : reactivar(c))}
                     disabled={procesando === c.id_categoria}
                     className={cn(
                       "hover:underline disabled:opacity-50",
                       c.estado === "activo" ? "text-danger" : "text-brand hover:text-brand-hover",
                     )}
                   >
-                    {procesando === c.id_categoria ? "…" : c.estado === "activo" ? "Desactivar" : "Activar"}
+                    {procesando === c.id_categoria
+                      ? "…"
+                      : c.estado === "activo"
+                        ? "Dar de baja"
+                        : "Activar"}
                   </button>
                 </td>
               </tr>
@@ -208,6 +220,7 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
           </Button>
         </div>
       </div>
+
       <EditarCategoriaModal
         idCategoria={idCategoriaEditando}
         onClose={() => setIdCategoriaEditando(null)}
@@ -216,6 +229,19 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
           router.refresh();
         }}
       />
+
+      {categoriaBaja && (
+        <CambiarEstadoCategoriaModal
+          idCategoria={categoriaBaja.id_categoria}
+          nombre={categoriaBaja.nombre}
+          productos={categoriaBaja.productos}
+          onClose={() => setIdCategoriaBaja(null)}
+          onSuccess={() => {
+            setIdCategoriaBaja(null);
+            router.refresh();
+          }}
+        />
+      )}
     </Card>
   );
 }

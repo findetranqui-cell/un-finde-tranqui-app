@@ -1,18 +1,25 @@
 /**
  * UT-10 a UT-13:
  *   GET   /api/categorias/:id → una categoría
- *   PUT   /api/categorias/:id → modifica una categoría
- *   PATCH /api/categorias/:id → cambia solo el estado { estado: "activo" | "inactivo" }
+ *   PUT   /api/categorias/:id → modifica nombre y descripción (NO estado)
+ *   PATCH /api/categorias/:id → cambia solo el estado { estado, motivo? }
+ *
+ * Fix de cliente Supabase: la RPC `cambiar_estado_categoria` es SECURITY DEFINER
+ * y valida `auth.uid()`. Se usa `clienteSesionBackend()` en todos los handlers
+ * por consistencia con `productos/[id]/route.ts` y `proveedores/[id]/route.ts`.
+ * Con `clienteBackend()` (que puede devolver el admin client si hay
+ * `SUPABASE_SERVICE_ROLE_KEY`) el PATCH fallaría con "Solo un administrador
+ * activo…" aunque el usuario sí lo sea.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/lib/supabase/config";
+import { clienteSesionBackend } from "@/lib/supabase/backend";
 import {
   actualizarCategoria,
   cambiarEstadoCategoria,
-  clienteBackend,
   getCategoria,
-  validarCategoria,
+  validarCategoriaUpdate,
   validarEstado,
 } from "@/lib/categorias";
 
@@ -55,7 +62,7 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
   const json = await leerJson(request);
   if (!json.ok) return NextResponse.json({ error: "El cuerpo debe ser JSON" }, { status: 400 });
 
-  const validado = validarCategoria(json.body);
+  const validado = validarCategoriaUpdate(json.body);
   if (!validado.ok) {
     return NextResponse.json({ error: validado.error, detalles: validado.detalles }, { status: validado.status });
   }
@@ -64,7 +71,7 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Categoría actualizada (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteBackend();
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
   const res = await actualizarCategoria(cliente.data, id, validado.data);
@@ -88,10 +95,16 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Estado cambiado (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteBackend();
+  // FIX: clienteSesionBackend() — la RPC cambiar_estado_categoria necesita auth.uid().
+  const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
 
-  const res = await cambiarEstadoCategoria(cliente.data, id, validado.data.estado);
+  const res = await cambiarEstadoCategoria(
+    cliente.data,
+    id,
+    validado.data.estado,
+    validado.data.motivo,
+  );
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidar();
