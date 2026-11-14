@@ -63,9 +63,9 @@ function setupCliente(opciones: OpcionesRpc = {}) {
       rpcLlamadas.push({ fn, args });
       if (opciones.error) return { data: null, error: opciones.error };
       return {
-        data:
-          opciones.data ??
-          { id_documento: 42, lineas: 2, impacto: 15.5 },
+        data: Object.prototype.hasOwnProperty.call(opciones, "data")
+          ? opciones.data
+          : { id_documento: 42, lineas: 2, impacto: 15.5 },
         error: null,
       };
     }),

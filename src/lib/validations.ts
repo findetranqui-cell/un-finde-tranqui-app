@@ -478,7 +478,7 @@ export const ajusteEspecialSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["items", index, "id_producto"],
-          message: "No repitas el mismo producto en el ajuste",
+          message: "No se puede repetir el mismo producto en el ajuste",
         });
       }
       vistos.add(item.id_producto);
