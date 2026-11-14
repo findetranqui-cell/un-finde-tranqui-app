@@ -134,6 +134,11 @@ export const mermaSchema = z.object({
 export type MermaInput = z.infer<typeof mermaSchema>;
 
 // ---------- Ajuste de inventario (UT-25, UT-35, UT-29) ----------
+/**
+ * @deprecated Reemplazado por `ajusteEspecialSchema` (UT-35, ajuste
+ * multiproducto). El flujo single-product deja de usarse tras la HU
+ * UT-35; se elimina en la limpieza posterior (Fase 11 del plan).
+ */
 export const ajusteSchema = z.object({
   id_producto: z.number({ error: "Selecciona un producto" }).int().positive({ error: "Selecciona un producto" }),
   stock_fisico: entero("El stock físico"),
@@ -141,6 +146,7 @@ export const ajusteSchema = z.object({
   fecha: fechaNoFutura,
   observaciones: z.string().max(500).optional(),
 });
+/** @deprecated Usar `AjusteEspecialInput` (UT-35). */
 export type AjusteInput = z.infer<typeof ajusteSchema>;
 
 // ---------- Login (UT-8) ----------
@@ -249,12 +255,31 @@ export const MOTIVOS_MERMA = [
   "Otro",
 ] as const;
 
+/**
+ * @deprecated El flujo single-product de UT-25/UT-29 se reemplaza por
+ * `MOTIVOS_AJUSTE_ESPECIAL` (UT-35). Se conserva para el filtro del
+ * historial de ajustes antiguos hasta la limpieza posterior.
+ */
 export const MOTIVOS_AJUSTE = [
   "Diferencia por conteo físico",
   "Error de registro previo",
   "Producto no registrado",
   "Otra causa",
 ] as const;
+
+/**
+ * Motivos formales del ajuste especial (UT-35).
+ *
+ * Catálogo cerrado y sin "Otros": el HU enumera exactamente estos tres
+ * valores como "motivo especial de ajuste". El selector de cada fila
+ * debe elegir uno de ellos; si no, se dispara el mensaje del CA 4.
+ */
+export const MOTIVOS_AJUSTE_ESPECIAL = [
+  "Sobrante de Inventario",
+  "Reclasificación de Código",
+  "Consumo Interno / Muestras",
+] as const;
+export type MotivoAjusteEspecial = (typeof MOTIVOS_AJUSTE_ESPECIAL)[number];
 
 // ---------------------------------------------------------------------------
 // Motivos de baja / anulación (Fase 1)
@@ -376,6 +401,91 @@ export const estadoProveedorSchema = z.object({
   }
 });
 export type EstadoProveedorInput = z.infer<typeof estadoProveedorSchema>;
+
+
+// ---------------------------------------------------------------------------
+// Ajuste especial multiproducto (UT-35)
+//
+// Modelo de datos:
+//   - Una fila por producto afectado.
+//   - El stock teórico NO viaja en el payload: el cliente lo usa para
+//     calcular el impacto y el backend lo vuelve a leer con FOR UPDATE
+//     dentro de la RPC `registrar_ajuste_especial`.
+//   - `stock_fisico` es el conteo real que digita el supervisor.
+//   - `motivo` es obligatorio en cada fila (CA 4).
+//
+// Reglas validadas aquí:
+//   * CA 3: `stock_fisico >= 0`. Como el stock teórico siempre es >= 0
+//     (constraint en la BD), un `stock_fisico` negativo es la única forma
+//     de que "la salida supere el stock registrado". El mensaje es el
+//     texto exacto del criterio de aceptación.
+//   * CA 4: `motivo` debe pertenecer al catálogo formal. El enum y su
+//     mensaje cubren los casos `""`, `null`, `undefined` y valores fuera
+//     del catálogo.
+//   * CA 6: las filas con diferencia 0 son válidas (el backend las omite);
+//     el cliente las excluye del resumen de impacto, no del payload.
+//   * Sin duplicados de producto en el batch.
+// ---------------------------------------------------------------------------
+
+/**
+ * Schema de una fila del ajuste especial.
+ *
+ * El mensaje de `stock_fisico < 0` es literalmente el del CA 3 para que
+ * el cliente lo muestre tal cual (validación en línea + al confirmar).
+ */
+export const ajusteEspecialItemSchema = z.object({
+  id_producto: z
+    .number({ error: "Selecciona un producto" })
+    .int({ error: "Selecciona un producto" })
+    .positive({ error: "Selecciona un producto" }),
+  stock_fisico: z
+    .number({ error: "El stock físico debe ser un número" })
+    .int({ error: "El stock físico debe ser un número entero" })
+    .min(0, {
+      error:
+        "No se puede realizar un ajuste de salida mayor al stock registrado en el sistema",
+    }),
+  motivo: z.enum(MOTIVOS_AJUSTE_ESPECIAL, {
+    error:
+      "Debe seleccionar un motivo de ajuste válido para cada producto afectado",
+  }),
+});
+export type AjusteEspecialItemInput = z.infer<typeof ajusteEspecialItemSchema>;
+
+/**
+ * Payload completo de un ajuste especial (varias filas + observación).
+ *
+ * El `superRefine` solo cubre lo que el schema de fila no puede: evitar
+ * que el mismo producto aparezca dos veces (el backend también lo
+ * revalida, pero aquí el error se pinta en la fila exacta).
+ */
+export const ajusteEspecialSchema = z
+  .object({
+    items: z
+      .array(ajusteEspecialItemSchema)
+      .min(1, { error: "Agrega al menos un producto al ajuste" })
+      .max(200, { error: "No puedes agregar más de 200 productos en un ajuste" }),
+    observacion: z
+      .string()
+      .trim()
+      .max(500, { error: "La observación no puede superar 500 caracteres" })
+      .optional(),
+  })
+  .superRefine((v, ctx) => {
+    const vistos = new Set<number>();
+    v.items.forEach((item, index) => {
+      if (vistos.has(item.id_producto)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", index, "id_producto"],
+          message: "No repitas el mismo producto en el ajuste",
+        });
+      }
+      vistos.add(item.id_producto);
+    });
+  });
+export type AjusteEspecialInput = z.infer<typeof ajusteEspecialSchema>;
+
 
 // ---------- Sugerencias de compra (UT-247) ----------
 //
