@@ -304,7 +304,7 @@ export async function getEntrada(id: number): Promise<Entrada | null> {
   const res = await supabase
     .from("entrada")
     .select(
-      "id_entrada, id_proveedor, id_usuario, tipo_documento, serie, numero, fecha_documento, subtotal, igv, total, estado, observacion, motivo_anulacion, created_at, proveedor(nombre), detalle_entrada(id_detalle, id_entrada, id_producto, cantidad, precio_compra, subtotal, producto(nombre, marca))",
+      "id_entrada, id_proveedor, id_usuario, tipo_documento, serie, numero, fecha_documento, subtotal, igv, total, estado, observacion, motivo_anulacion, created_at, proveedor(nombre), detalle_entrada(id_detalle, id_entrada, id_producto, cantidad, precio_compra, subtotal, producto_nombre, producto_marca, producto_capacidad, producto(nombre, marca))",
     )
     .eq("id_entrada", id)
     .maybeSingle();
@@ -380,7 +380,7 @@ export async function getVenta(id: number): Promise<VentaConDetalle | null> {
 
   let consulta = supabase
     .from("detalle_venta")
-    .select("id_detalle_venta, id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal, estado, producto(nombre, marca, capacidad)")
+    .select("id_detalle_venta, id_venta, id_producto, cantidad, precio_unitario, descuento_pct, subtotal, estado, producto_nombre, producto_marca, producto_capacidad, producto(nombre, marca, capacidad)")
     .eq("id_venta", id)
     .order("id_detalle_venta");
   if (cabecera.data.estado === "activo") consulta = consulta.eq("estado", "activo");
@@ -399,7 +399,10 @@ export async function getVenta(id: number): Promise<VentaConDetalle | null> {
       descuento_pct: Number(item.descuento_pct),
       subtotal: Number(item.subtotal),
       estado: item.estado as "activo" | "anulado",
-      nombre_producto: producto?.nombre ?? "—",
+      nombre_producto:
+        (typeof item.producto_nombre === "string" && item.producto_nombre) ||
+        producto?.nombre ||
+        `Producto #${Number(item.id_producto)}`,
     } satisfies DetalleVenta;
   });
 
