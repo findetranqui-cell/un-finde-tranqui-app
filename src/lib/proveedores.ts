@@ -31,14 +31,22 @@ export async function getProveedoresTodos(): Promise<ProveedorConConteo[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("proveedor")
-    .select(`${COLUMNAS}, producto_proveedor(count)`)
+    .select(`${COLUMNAS}, producto_proveedor(producto(estado))`)
     .order("id_proveedor");
   if (error) throw new Error(error.message);
   return (data ?? []).map((fila) => {
     const { producto_proveedor, ...p } = fila as unknown as Proveedor & {
-      producto_proveedor: { count: number }[] | null;
+      producto_proveedor: Array<{
+        producto: { estado: string } | { estado: string }[] | null;
+      }> | null;
     };
-    return { ...p, productos: producto_proveedor?.[0]?.count ?? 0 };
+    const productos = (producto_proveedor ?? []).filter((relacion) => {
+      const producto = Array.isArray(relacion.producto)
+        ? relacion.producto[0]
+        : relacion.producto;
+      return producto?.estado !== "fuera_de_uso";
+    }).length;
+    return { ...p, productos };
   });
 }
 

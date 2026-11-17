@@ -13,6 +13,7 @@ import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CategoriaSelect } from "./categoria-select";
+import { EliminarProductoButton } from "./eliminar-producto-button";
 
 const VACIO: ProductoInput = {
   id_categoria: 0,
@@ -361,15 +362,26 @@ export function ProductoForm({
           </Button>
         </FormSection>
 
-        <div className="flex justify-end gap-3 border-t border-border pt-6">
-          {onCancel ? (
-            <Button variant="secondary" type="button" onClick={onCancel}>Cancelar</Button>
-          ) : (
-            <LinkButton href="/productos" variant="secondary">Cancelar</LinkButton>
-          )}
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar producto"}
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
+          <div>
+            {editando && idProducto !== undefined && (
+              <EliminarProductoButton
+                idProducto={idProducto}
+                nombre={producto?.nombre ?? "Producto"}
+                onSuccess={onGuardado}
+              />
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            {onCancel ? (
+              <Button variant="secondary" type="button" onClick={onCancel}>Cancelar</Button>
+            ) : (
+              <LinkButton href="/productos" variant="secondary">Cancelar</LinkButton>
+            )}
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Guardando…" : editando ? "Guardar cambios" : "Guardar producto"}
+            </Button>
+          </div>
         </div>
       </form>
     </Card>

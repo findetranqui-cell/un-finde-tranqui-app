@@ -20,7 +20,13 @@ import { revalidatePath } from "next/cache";
 import { getProducto } from "@/lib/data";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { actualizarProducto, getMotivoBajaProducto, validarProducto } from "@/lib/productos";
+import {
+  actualizarProducto,
+  eliminarProductoLogicamente,
+  getMotivoBajaProducto,
+  validarEliminacionProducto,
+  validarProducto,
+} from "@/lib/productos";
 
 function idValido(id: string) {
   const n = Number(id);
@@ -75,4 +81,56 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/producto
   revalidatePath("/productos");
   revalidatePath("/dashboard");
   return NextResponse.json({ data: res.data, mensaje: "Producto actualizado correctamente" });
+}
+
+/**
+ * UT-357: DELETE representa una eliminación lógica. La fila se conserva con
+ * estado `fuera_de_uso` para no romper compras, ventas ni auditoría.
+ */
+export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/productos/[id]">) {
+  const id = idValido((await ctx.params).id);
+  if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "El cuerpo debe ser JSON" }, { status: 400 });
+  }
+
+  const validado = validarEliminacionProducto(body);
+  if (!validado.ok) {
+    return NextResponse.json(
+      { error: validado.error, detalles: validado.detalles },
+      { status: validado.status },
+    );
+  }
+
+  if (!supabaseConfigurado) {
+    return NextResponse.json({
+      data: { id_producto: id, estado: "fuera_de_uso" },
+      mensaje: "Producto eliminado (modo prueba, no se guardó)",
+    });
+  }
+
+  const cliente = await clienteSesionBackend();
+  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+
+  const resultado = await eliminarProductoLogicamente(
+    cliente.data,
+    id,
+    validado.data.motivo,
+  );
+  if (!resultado.ok) {
+    return NextResponse.json({ error: resultado.error }, { status: resultado.status });
+  }
+
+  revalidatePath("/productos");
+  revalidatePath("/dashboard");
+  revalidatePath("/entradas/nueva");
+  revalidatePath("/ventas/nueva");
+  return NextResponse.json({
+    data: resultado.data,
+    mensaje: "Producto eliminado correctamente",
+  });
 }

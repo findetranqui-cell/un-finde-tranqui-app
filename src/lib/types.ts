@@ -52,6 +52,7 @@ export interface Producto {
   precio_venta: number;
   /** Impuesto selectivo aplicable al producto (cero cuando no corresponde). */
   isc_pct?: number;
+  /** Los productos fuera de uso no forman parte del modelo visible de la aplicación. */
   estado: EstadoGeneral;
 }
 
@@ -121,6 +122,9 @@ export interface DetalleEntrada {
   cantidad: number;
   precio_compra: number;
   subtotal: number;
+  producto_nombre?: string | null;
+  producto_marca?: string | null;
+  producto_capacidad?: string | null;
   producto?: { nombre: string; marca?: string } | null;
 }
 
