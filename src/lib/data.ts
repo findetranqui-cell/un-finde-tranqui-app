@@ -106,9 +106,17 @@ function faltaColumnaIsc(res: { error: { code?: string; message: string } | null
 export async function getProductos(): Promise<ProductoConCategoria[]> {
   if (!supabaseConfigurado) return mockConCategoria();
   const supabase = await createClient();
-  const res = await supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA).order("id_producto");
+  const res = await supabase
+    .from("producto")
+    .select(COLUMNAS_PRODUCTO_LISTA)
+    .neq("estado", "fuera_de_uso")
+    .order("id_producto");
   if (faltaColumnaIsc(res)) {
-    const fallback = await supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA_BASE).order("id_producto");
+    const fallback = await supabase
+      .from("producto")
+      .select(COLUMNAS_PRODUCTO_LISTA_BASE)
+      .neq("estado", "fuera_de_uso")
+      .order("id_producto");
     return check<FilaProducto[]>(fallback as unknown as Respuesta<FilaProducto[]>, "producto")
       .map((p) => normalizarProducto(p));
   }
@@ -156,7 +164,10 @@ export async function getProductosPaginados({
 
   const supabase = await createClient();
   const patron = termino ? termino.replace(/[\\%_(),.]/g, "\\$&") : "";
-  let consulta = supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA, { count: "exact" });
+  let consulta = supabase
+    .from("producto")
+    .select(COLUMNAS_PRODUCTO_LISTA, { count: "exact" })
+    .neq("estado", "fuera_de_uso");
   if (termino) {
     // Escapa caracteres que tienen significado en patrones PostgREST.
     consulta = consulta.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
@@ -167,7 +178,10 @@ export async function getProductosPaginados({
   const inicio = (pagina - 1) * limite;
   const res = await consulta.order("id_producto").range(inicio, inicio + limite - 1);
   if (faltaColumnaIsc(res)) {
-    let base = supabase.from("producto").select(COLUMNAS_PRODUCTO_LISTA_BASE, { count: "exact" });
+    let base = supabase
+      .from("producto")
+      .select(COLUMNAS_PRODUCTO_LISTA_BASE, { count: "exact" })
+      .neq("estado", "fuera_de_uso");
     if (termino) base = base.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
     if (idCategoria) base = base.eq("id_categoria", idCategoria);
     if (estado) base = base.eq("estado", estado);
@@ -196,12 +210,14 @@ export async function getProducto(id: number) {
     .from("producto")
     .select(`${COLUMNAS_PRODUCTO}, producto_proveedor(id_proveedor, precio_compra, proveedor(nombre))`)
     .eq("id_producto", id)
+    .neq("estado", "fuera_de_uso")
     .maybeSingle();
   if (faltaColumnaIsc(res)) {
     const fallback = await supabase
       .from("producto")
       .select(`${COLUMNAS_PRODUCTO_BASE}, producto_proveedor(id_proveedor, precio_compra, proveedor(nombre))`)
       .eq("id_producto", id)
+      .neq("estado", "fuera_de_uso")
       .maybeSingle();
     if (fallback.error) check(fallback, "producto");
     if (!fallback.data) return null;

@@ -111,6 +111,16 @@ export const estadoProductoSchema = z.object({
 });
 export type EstadoProductoInput = z.infer<typeof estadoProductoSchema>;
 
+/** UT-357: eliminación lógica definitiva desde la interfaz de productos. */
+export const eliminarProductoSchema = z.object({
+  motivo: z
+    .string({ error: "Indica el motivo por el que se elimina el producto" })
+    .trim()
+    .min(5, { error: "Indica un motivo de al menos 5 caracteres" })
+    .max(255, { error: "El motivo no puede superar 255 caracteres" }),
+});
+export type EliminarProductoInput = z.infer<typeof eliminarProductoSchema>;
+
 // ---------- Movimiento de inventario (UT-30) ----------
 export const movimientoSchema = z.object({
   tipo: z.enum(["entrada", "salida"]),

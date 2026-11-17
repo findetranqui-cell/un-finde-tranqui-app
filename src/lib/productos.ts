@@ -12,7 +12,9 @@ import { createClient } from "./supabase/server";
 import type { Resultado } from "./resultado";
 import {
   estadoProductoSchema,
+  eliminarProductoSchema,
   productoSchema,
+  type EliminarProductoInput,
   type EstadoProductoInput,
   type ProductoInput,
 } from "./validations";
@@ -63,6 +65,20 @@ export function validarEstadoProducto(body: unknown): Resultado<EstadoProductoIn
       ok: false,
       status: 400,
       error: parsed.error.issues[0]?.message ?? "Estado inválido",
+      detalles: parsed.error.issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
+    };
+  }
+  return { ok: true, status: 200, data: parsed.data };
+}
+
+/** Valida el motivo de la eliminación lógica de UT-357. */
+export function validarEliminacionProducto(body: unknown): Resultado<EliminarProductoInput> {
+  const parsed = eliminarProductoSchema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      status: 400,
+      error: parsed.error.issues[0]?.message ?? "Motivo inválido",
       detalles: parsed.error.issues.map((i) => ({ campo: i.path.join("."), mensaje: i.message })),
     };
   }
@@ -248,4 +264,33 @@ export async function actualizarEstadoProducto(
   const resultado = data as { id_producto?: number; estado?: EstadoProductoInput["estado"] };
   if (!resultado.id_producto || !resultado.estado) return { ok: false, status: 500, error: "No se pudo actualizar el estado" };
   return { ok: true, status: 200, data: { id_producto: resultado.id_producto, estado: resultado.estado } };
+}
+
+/**
+ * UT-356 / UT-357: retira un producto sin borrar su fila ni sus relaciones
+ * históricas. El estado `fuera_de_uso` no se puede revertir desde la UI.
+ */
+export async function eliminarProductoLogicamente(
+  supabase: SupabaseClient,
+  id: number,
+  motivo: string,
+): Promise<Resultado<{ id_producto: number; estado: "fuera_de_uso" }>> {
+  const { data, error } = await supabase.rpc("eliminar_producto_logicamente", {
+    p_id_producto: id,
+    p_motivo: motivo.trim(),
+  });
+
+  if (error) return errorBD(error);
+  if (!data || typeof data !== "object") {
+    return { ok: false, status: 404, error: "El producto no existe" };
+  }
+  const resultado = data as { id_producto?: number; estado?: string };
+  if (!resultado.id_producto || resultado.estado !== "fuera_de_uso") {
+    return { ok: false, status: 500, error: "No se pudo eliminar el producto" };
+  }
+  return {
+    ok: true,
+    status: 200,
+    data: { id_producto: resultado.id_producto, estado: "fuera_de_uso" },
+  };
 }
