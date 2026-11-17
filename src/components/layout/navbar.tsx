@@ -1,5 +1,5 @@
+// src/components/layout/navbar.tsx
 "use client";
-
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
@@ -15,8 +15,7 @@ const modulos = [
   { href: "/entradas", label: "Compras" },
   { href: "/ventas", label: "Ventas" },
   { href: "/movimientos", label: "Movimientos" },
-  { href: "/mermas", label: "Mermas" },
-  { href: "/ajustes", label: "Ajustes" },
+  { href: "/inventario", label: "Inventario" },
   // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
   { href: "/reportes", label: "Reportes", visible: false },
   { href: "/usuarios", label: "Usuarios", visible: false },
