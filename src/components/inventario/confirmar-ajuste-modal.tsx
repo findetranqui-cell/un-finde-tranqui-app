@@ -15,6 +15,7 @@ export interface FilaConfirmacion {
   stock_fisico: number;
   diferencia: number;
   costo_unitario: number | null;
+  proveedores_count: number;
   impacto: number;
   motivo: MotivoAjusteEspecial;
 }
@@ -125,10 +126,10 @@ export function ConfirmarAjusteModal({
             />
           </div>
           {haySinCosto && (
-            <p className="mt-3 text-xs text-muted">
-              Algunos productos no tienen costo unitario registrado; su impacto
-              se cuenta como 0 en el total.
-            </p>
+          <p className="mt-3 text-xs text-muted">
+            El costo unitario es el promedio de los precios de compra de todos los
+            proveedores de cada producto.
+          </p>
           )}
         </div>
       </div>
