@@ -27,6 +27,7 @@ import {
 } from "./validations";
 import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
+import { promediarPreciosCompra, type ResumenCosto } from "./costos";
 
 // ---------------------------------------------------------------------------
 // Tipos públicos
@@ -273,21 +274,20 @@ export async function crearAjusteEspecial(
 }
 
 // ---------------------------------------------------------------------------
-// Lectura auxiliar · costo vigente por producto (CA 1 del HU)
+// Lectura auxiliar · costo promedio por producto (CA 1 del HU)
 // ---------------------------------------------------------------------------
 
 type FilaCosto = {
   id_producto: number;
   precio_compra: number | string;
-  fecha_actualizacion: string | null;
-  id_producto_proveedor: number;
 };
 
 /**
- * Devuelve, para cada producto solicitado, el `precio_compra` más reciente
- * registrado en `producto_proveedor`. Es el mismo criterio que aplica la
- * RPC `registrar_ajuste_especial` para calcular el impacto, y el que ya
- * usa `panel.ts` para la ganancia.
+ * Devuelve, para cada producto solicitado, el promedio de los precios de
+ * compra de TODOS sus proveedores y cuántos proveedores aportaron al cálculo.
+ * Es el mismo criterio que aplica la RPC `registrar_ajuste_especial` mediante
+ * `public.costo_promedio_producto()`, para que la vista previa del formulario
+ * coincida con el impacto guardado.
  *
  * Productos sin proveedor asociado quedan FUERA del Map: la UI los trata
  * como "Sin costo" (no como costo 0, que la BD no admite por el CHECK
@@ -296,30 +296,21 @@ type FilaCosto = {
  * Tolera ausencia de la tabla (PGRST205/42P01) devolviendo un Map vacío,
  * igual que `getSugerenciasCompra` en `data.ts`.
  */
-export async function getCostosVigentes(
+export async function getCostosPromedio(
   idsProducto: number[],
-): Promise<Map<number, number>> {
-  const resultado = new Map<number, number>();
-  if (!supabaseConfigurado || idsProducto.length === 0) return resultado;
+): Promise<Map<number, ResumenCosto>> {
+  if (!supabaseConfigurado || idsProducto.length === 0) return new Map();
 
   const supabase = await createClient();
   const res = await supabase
     .from("producto_proveedor")
-    .select("id_producto, precio_compra, fecha_actualizacion, id_producto_proveedor")
-    .in("id_producto", idsProducto)
-    .order("fecha_actualizacion", { ascending: false })
-    .order("id_producto_proveedor", { ascending: false });
+    .select("id_producto, precio_compra")
+    .in("id_producto", idsProducto);
+
   if (res.error) {
-    if (res.error.code === "PGRST205" || res.error.code === "42P01") return resultado;
+    if (res.error.code === "PGRST205" || res.error.code === "42P01") return new Map();
     throw new Error(res.error.message);
   }
 
-  // Como la consulta ya viene ordenada por fecha DESC, la primera fila que
-  // veamos para cada id_producto es la más reciente: nos quedamos con ella.
-  for (const fila of (res.data ?? []) as unknown as FilaCosto[]) {
-    if (resultado.has(fila.id_producto)) continue;
-    const precio = Number(fila.precio_compra);
-    if (Number.isFinite(precio)) resultado.set(fila.id_producto, precio);
-  }
-  return resultado;
+  return promediarPreciosCompra((res.data ?? []) as unknown as FilaCosto[]);
 }
