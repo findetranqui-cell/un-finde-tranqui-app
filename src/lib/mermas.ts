@@ -4,6 +4,7 @@
  */
 import "server-only";
 import { getProductosActivos } from "./data";
+import { promediarPreciosCompra, type ResumenCosto } from "./costos";
 import { supabaseConfigurado } from "./supabase/config";
 import { createClient } from "./supabase/server";
 
@@ -29,9 +30,11 @@ export type ProductoMerma = {
   capacidad: string;
   /** Stock teórico: disponibilidad registrada en el sistema. */
   stock_actual: number;
-  /** Costo unitario vigente (último precio de compra; si no hay, precio de venta). */
+  /** Promedio de los precios de compra de todos los proveedores; si no hay, precio de venta. */
   costo_unitario: number;
-  costo_origen: "compra" | "precio_venta";
+  costo_origen: "promedio" | "precio_venta";
+  /** Proveedores que aportaron al promedio (0 cuando se usó el precio de venta). */
+  proveedores_count: number;
 };
 
 type Fila = {
@@ -110,43 +113,50 @@ export async function getSiguienteIdMerma(): Promise<number | null> {
 type FilaCosto = {
   id_producto: number;
   precio_compra: number | string;
-  fecha_actualizacion: string;
-  updated_at: string;
 };
 
 /**
- * Productos activos con su stock teórico y costo unitario vigente.
- * Usa la misma regla que public.costo_vigente_producto() en la base de datos:
- * el precio de compra más reciente y, si el producto no tiene compras, su precio de venta.
+ * Productos activos con su stock teórico y costo unitario.
+ *
+ * Usa la misma regla que `public.costo_promedio_producto()`: promedio de los
+ * precios de compra de TODOS los proveedores del producto. Si el producto no
+ * tiene proveedores asociados, se valoriza con su precio de venta (la BD no
+ * admite precio de compra 0, y la merma exige un costo mayor a 0).
+ *
+ * Tolera la ausencia de la tabla (PGRST205/42P01) cayendo al precio de venta,
+ * igual que `getCostosPromedio()` en `ajustes.ts`.
  */
 export async function getProductosMerma(): Promise<ProductoMerma[]> {
   const productos = await getProductosActivos();
-  const costos = new Map<number, number>();
+  let costos = new Map<number, ResumenCosto>();
 
   if (supabaseConfigurado && productos.length > 0) {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("producto_proveedor")
-      .select("id_producto, precio_compra, fecha_actualizacion, updated_at")
-      .in("id_producto", productos.map((p) => p.id_producto))
-      .order("fecha_actualizacion", { ascending: false })
-      .order("updated_at", { ascending: false });
-    if (error) throw new Error(error.message);
-    for (const fila of (data ?? []) as FilaCosto[]) {
-      if (!costos.has(fila.id_producto)) costos.set(fila.id_producto, Number(fila.precio_compra));
+      .select("id_producto, precio_compra")
+      .in(
+        "id_producto",
+        productos.map((p) => p.id_producto),
+      );
+
+    if (error && error.code !== "PGRST205" && error.code !== "42P01") {
+      throw new Error(error.message);
     }
+    if (!error) costos = promediarPreciosCompra((data ?? []) as FilaCosto[]);
   }
 
   return productos.map((p) => {
-    const compra = costos.get(p.id_producto);
+    const resumen = costos.get(p.id_producto);
     return {
       id_producto: p.id_producto,
       nombre: p.nombre,
       marca: p.marca ?? "",
       capacidad: p.capacidad,
       stock_actual: p.stock_actual,
-      costo_unitario: compra ?? Number(p.precio_venta),
-      costo_origen: compra !== undefined ? "compra" : "precio_venta",
+      costo_unitario: resumen?.costo ?? Number(p.precio_venta),
+      costo_origen: resumen ? "promedio" : "precio_venta",
+      proveedores_count: resumen?.proveedores ?? 0,
     };
   });
 }
