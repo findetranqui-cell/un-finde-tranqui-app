@@ -7,13 +7,15 @@ import { cn, formatNumber } from "@/lib/utils";
 
 /**
  * Producto enriquecido para el ajuste especial (UT-35):
- *   - `stock_teorico` = `producto.stock_actual`.
- *   - `costo_unitario` = último `producto_proveedor.precio_compra`. Es
- *     `null` cuando el producto no tiene proveedor asociado (la UI lo
- *     muestra como "Sin costo"; la BD no admite precio 0).
+ *   `stock_teorico`   = `producto.stock_actual`.
+ *   `costo_unitario`  = promedio de `producto_proveedor.precio_compra` de
+ *                       todos los proveedores del producto. Es `null` cuando
+ *                       no tiene proveedores asociados (la UI lo muestra como
+ *                       "Sin costo"; la BD no admite precio 0).
+ *   `proveedores_count` = cuántos proveedores aportaron al promedio.
  *
  * Se construye en la página (Server Component) combinando
- * `getProductoOpciones()` con `getCostosVigentes()`.
+ * `getProductoOpciones()` con `getCostosPromedio()`.
  */
 export interface ProductoAjuste {
   id_producto: number;
@@ -21,6 +23,7 @@ export interface ProductoAjuste {
   capacidad: string;
   stock_teorico: number;
   costo_unitario: number | null;
+  proveedores_count: number;
 }
 
 /**

@@ -299,18 +299,66 @@ export const MOTIVOS_AJUSTE = [
 ] as const;
 
 /**
- * Motivos formales del ajuste especial (UT-35).
- *
- * Catálogo cerrado y sin "Otros": el HU enumera exactamente estos tres
- * valores como "motivo especial de ajuste". El selector de cada fila
- * debe elegir uno de ellos; si no, se dispara el mensaje del CA 4.
+ * Motivos del ajuste especial según el signo de la diferencia (UT-35).
+ * Catálogos cerrados y sin "Otros". Deben mantenerse sincronizados con los
+ * arrays `v_motivos_sobrante` / `v_motivos_faltante` de la RPC
+ * `registrar_ajuste_especial`.
+ */
+export const MOTIVOS_AJUSTE_SOBRANTE = [
+  "Sobrante de Inventario",
+  "Devolución de cliente no registrada",
+  "Reclasificación de Código",
+  "Error de registro previo",
+] as const;
+
+export const MOTIVOS_AJUSTE_FALTANTE = [
+  "Faltante de Inventario",
+  "Consumo Interno / Muestras",
+  "Merma no registrada",
+  "Reclasificación de Código",
+  "Error de registro previo",
+] as const;
+
+export type MotivoAjusteEspecial =
+  | (typeof MOTIVOS_AJUSTE_SOBRANTE)[number]
+  | (typeof MOTIVOS_AJUSTE_FALTANTE)[number];
+
+/**
+ * Unión deduplicada de ambos catálogos. La usa el schema base del endpoint
+ * (que no conoce el stock teórico) y el filtro del historial, para cubrir
+ * también los motivos de ajustes antiguos.
  */
 export const MOTIVOS_AJUSTE_ESPECIAL = [
   "Sobrante de Inventario",
+  "Devolución de cliente no registrada",
   "Reclasificación de Código",
+  "Error de registro previo",
+  "Faltante de Inventario",
   "Consumo Interno / Muestras",
-] as const;
-export type MotivoAjusteEspecial = (typeof MOTIVOS_AJUSTE_ESPECIAL)[number];
+  "Merma no registrada",
+] as const satisfies readonly MotivoAjusteEspecial[];
+
+/**
+ * Catálogo aplicable según el signo de (stock_fisico − stock_teorico).
+ * Devuelve `null` cuando no hay diferencia o aún no hay conteo: en esos
+ * casos no se exige motivo (la fila se omite del Kardex o está incompleta).
+ */
+export function motivosAjustePorSigno(
+  diferencia: number | null,
+): readonly MotivoAjusteEspecial[] | null {
+  if (diferencia === null || diferencia === 0) return null;
+  return diferencia > 0 ? MOTIVOS_AJUSTE_SOBRANTE : MOTIVOS_AJUSTE_FALTANTE;
+}
+
+/** True si el motivo pertenece al catálogo del signo de la diferencia. */
+export function esMotivoAjusteValido(
+  motivo: string,
+  diferencia: number | null,
+): boolean {
+  const catalogo = motivosAjustePorSigno(diferencia);
+  if (!catalogo) return true;
+  return (catalogo as readonly string[]).includes(motivo);
+}
 
 // ---------------------------------------------------------------------------
 // Motivos de baja / anulación (Fase 1)
