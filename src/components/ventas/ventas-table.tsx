@@ -13,6 +13,7 @@ import { Input, Select } from "@/components/ui/field";
 import { StatusPill } from "@/components/ui/status-pill";
 import { AnularVentaButton } from "./anular-venta-button";
 import { DetalleVentaModal } from "./detalle-venta-modal";
+import { DescargarDuplicadoVentaButton } from "./descargar-duplicado-venta-button";
 
 const POR_PAGINA = 10;
 
@@ -286,7 +287,7 @@ export function VentasTable({
                         Las ventas activas además pueden anularse. La edición
                         está prohibida: para corregir, se anula y se registra
                         una nueva (ver PUT 405 en /api/ventas/[id]). */}
-                    <div className="inline-flex flex-nowrap items-center gap-3">
+                    <div className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                       <button
                         type="button"
                         onClick={() => setDetalleId(v.id_venta)}
@@ -295,6 +296,8 @@ export function VentasTable({
                       >
                         <Eye className="size-3.5" aria-hidden /> Ver doc.
                       </button>
+
+                      <DescargarDuplicadoVentaButton idVenta={v.id_venta} />
 
                       {v.estado === "activo" && (
                         <AnularVentaButton
