@@ -2,7 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/lib/supabase/config";
 import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { depurarRegistro, getCandidatosLimpieza } from "@/lib/limpieza-registros";
+import {
+  candidatosDePrueba,
+  depurarCandidatoDePrueba,
+  depurarRegistro,
+  getCandidatosLimpieza,
+  migracionPendiente,
+} from "@/lib/limpieza-registros";
 import type { TipoRegistroLimpieza } from "@/lib/types";
 
 const tipos: TipoRegistroLimpieza[] = ["producto", "proveedor"];
@@ -28,7 +34,12 @@ export async function GET(request: NextRequest) {
   const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
   const resultado = await getCandidatosLimpieza(cliente.data, tipoParam as TipoRegistroLimpieza | undefined);
-  if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
+  if (!resultado.ok) {
+    if (process.env.NODE_ENV !== "production" && migracionPendiente(resultado.error)) {
+      return NextResponse.json({ data: candidatosDePrueba(tipoParam as TipoRegistroLimpieza | undefined), meses: 2, modoPrueba: true });
+    }
+    return NextResponse.json({ error: resultado.error.replace("MIGRACION_PENDIENTE: ", "La migración de limpieza aún no está aplicada: ") }, { status: resultado.status });
+  }
   return NextResponse.json({ data: resultado.data, meses: 2 });
 }
 
@@ -45,7 +56,12 @@ export async function POST(request: NextRequest) {
   const cliente = await clienteSesionBackend();
   if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
   const resultado = await depurarRegistro(cliente.data, input.tipo, id, motivo);
-  if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
+  if (!resultado.ok) {
+    if (process.env.NODE_ENV !== "production" && migracionPendiente(resultado.error) && depurarCandidatoDePrueba(input.tipo, id)) {
+      return NextResponse.json({ data: { id_registro: id, tipo: input.tipo }, mensaje: "Registro de prueba ocultado correctamente", modoPrueba: true });
+    }
+    return NextResponse.json({ error: resultado.error.replace("MIGRACION_PENDIENTE: ", "La migración de limpieza aún no está aplicada: ") }, { status: resultado.status });
+  }
   revalidar();
   return NextResponse.json({ data: resultado.data, mensaje: "Registro ocultado correctamente" });
 }
