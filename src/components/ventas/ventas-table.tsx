@@ -270,7 +270,13 @@ export function VentasTable({
                 </tr>
               )}
               {filas.map((v) => (
-                <tr key={v.id_venta} className={cn("hover:bg-slate-50", v.estado === "anulado" && "opacity-60")}>
+                <tr
+                  key={v.id_venta}
+                  className={cn(
+                    "hover:bg-slate-50",
+                    v.estado === "anulado" && "bg-slate-50/60",
+                  )}
+                >
                   <td className="px-4 py-3 font-mono text-muted">
                     {v.serie_correlativo ?? (v.serie && v.correlativo ? `${v.serie}-${v.correlativo}` : `#${v.id_venta}`)}
                   </td>
