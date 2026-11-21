@@ -18,7 +18,7 @@ export default async function KardexPage({ searchParams }: PageProps<"/movimient
   const desde = typeof params.desde === "string" ? params.desde : undefined;
   const hasta = typeof params.hasta === "string" ? params.hasta : undefined;
   const productos = await getProductosActivos();
-  const opciones: ProductoAjuste[] = productos.map((producto) => ({ id_producto: producto.id_producto, nombre: producto.nombre, capacidad: producto.capacidad, stock_teorico: producto.stock_actual, costo_unitario: producto.precio_venta }));
+  const opciones: ProductoAjuste[] = productos.map((producto) => ({ id_producto: producto.id_producto, nombre: producto.nombre, capacidad: producto.capacidad, stock_teorico: producto.stock_actual, costo_unitario: producto.precio_venta, proveedores_count: 0 }));
   const productoInicial = opciones.find((producto) => producto.id_producto === productoId);
   const kardex = productoInicial ? await getKardexProducto(productoInicial.id_producto, desde, hasta) : null;
 
