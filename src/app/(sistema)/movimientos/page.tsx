@@ -1,63 +1,40 @@
 import type { Metadata } from "next";
-import { getMovimientos, getProductos } from "@/lib/data";
-import { formatFecha } from "@/lib/utils";
+import { Boxes, CircleDollarSign, PackageSearch } from "lucide-react";
+import { getProductosActivos } from "@/lib/data";
+import { getKardexProducto } from "@/lib/kardex";
+import { formatNumber, formatSoles } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/page-header";
-import { Card } from "@/components/ui/card";
-import { StatusPill } from "@/components/ui/status-pill";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { Alert } from "@/components/ui/alert";
+import { KardexFiltros } from "@/components/kardex/kardex-filtros";
+import { KardexTable } from "@/components/kardex/kardex-table";
+import type { ProductoAjuste } from "@/components/inventario/producto-autocomplete";
 
-export const metadata: Metadata = { title: "Movimientos" };
+export const metadata: Metadata = { title: "Kardex" };
 
-// Historial básico. UT-31 (filtros) queda para un sprint siguiente.
-export default async function MovimientosPage() {
-  const [{ total, filas: recientes }, productos] = await Promise.all([getMovimientos(25), getProductos()]);
-  const nombre = (id: number) => productos.find((p) => p.id_producto === id)?.nombre ?? `#${id}`;
+export default async function KardexPage({ searchParams }: PageProps<"/movimientos">) {
+  const params = await searchParams;
+  const productoId = Number(params.producto);
+  const desde = typeof params.desde === "string" ? params.desde : undefined;
+  const hasta = typeof params.hasta === "string" ? params.hasta : undefined;
+  const productos = await getProductosActivos();
+  const opciones: ProductoAjuste[] = productos.map((producto) => ({ id_producto: producto.id_producto, nombre: producto.nombre, capacidad: producto.capacidad, stock_teorico: producto.stock_actual, costo_unitario: producto.precio_venta }));
+  const productoInicial = opciones.find((producto) => producto.id_producto === productoId);
+  const kardex = productoInicial ? await getKardexProducto(productoInicial.id_producto, desde, hasta) : null;
 
   return (
     <>
-      <PageHeader
-        title="Movimientos de inventario"
-        subtitle={`Últimos ${recientes.length} de ${total} movimientos registrados`}
-      />
-      <Card className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-muted">
-            <tr>
-              <th className="px-4 py-3 font-medium">Fecha</th>
-              <th className="px-4 py-3 font-medium">Tipo</th>
-              <th className="px-4 py-3 font-medium">Producto</th>
-              <th className="px-4 py-3 text-right font-medium">Cantidad</th>
-              <th className="px-4 py-3 font-medium">Motivo</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {recientes.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-10 text-center text-muted">
-                  Aún no hay movimientos registrados.
-                </td>
-              </tr>
-            )}
-            {recientes.map((m) => (
-              <tr key={m.id_movimiento} className="hover:bg-slate-50">
-                <td className="px-4 py-3 font-mono text-muted">{formatFecha(m.fecha)}</td>
-                <td className="px-4 py-3">
-                  {m.tipo === "entrada" ? (
-                    <StatusPill tone="success">Entrada</StatusPill>
-                  ) : (
-                    <StatusPill tone="info">Salida</StatusPill>
-                  )}
-                </td>
-                <td className="px-4 py-3 font-medium text-slate-900">{nombre(m.id_producto)}</td>
-                <td className="px-4 py-3 text-right font-mono">
-                  {m.tipo === "entrada" ? "+" : "−"}
-                  {m.cantidad}
-                </td>
-                <td className="px-4 py-3 text-muted">{m.motivo}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
+      <PageHeader title="Kardex" subtitle="Consulta histórica, física y valorizada de los movimientos de inventario" />
+      <KardexFiltros productos={opciones} productoInicial={productoInicial} desdeInicial={desde} hastaInicial={hasta} />
+      {!productoInicial && <div className="mt-6"><Alert tone="info" title="Selecciona un producto para comenzar">El Kardex se consulta producto por producto para mostrar el saldo físico y valorizado con trazabilidad.</Alert></div>}
+      {productoInicial && kardex && <>
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <KpiCard label="Producto consultado" value={productoInicial.nombre} note={productoInicial.capacidad} icon={<PackageSearch className="size-4" />} />
+          <KpiCard label="Stock físico actual" value={formatNumber(kardex.producto.stock_actual)} note="Unidades disponibles" tone="success" icon={<Boxes className="size-4" />} />
+          <KpiCard label="Valor del inventario" value={formatSoles(kardex.valor_inventario)} note={`Costo vigente: ${formatSoles(kardex.costo_actual)}`} icon={<CircleDollarSign className="size-4" />} />
+        </div>
+        <div className="mt-6"><KardexTable filas={kardex.filas} /></div>
+      </>}
     </>
   );
 }

@@ -14,7 +14,7 @@ const modulos = [
   { href: "/proveedores", label: "Proveedores" },
   { href: "/entradas", label: "Compras" },
   { href: "/ventas", label: "Ventas" },
-  { href: "/movimientos", label: "Movimientos" },
+  { href: "/movimientos", label: "Kardex" },
   { href: "/inventario", label: "Inventario" },
   // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
   { href: "/reportes", label: "Reportes", visible: false },

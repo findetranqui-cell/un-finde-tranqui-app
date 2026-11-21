@@ -440,12 +440,12 @@ export async function getMovimientos(limite = 25): Promise<{ total: number; fila
   const supabase = await createClient();
   const res = await supabase
     .from("movimiento_inventario")
-    .select("id_movimiento, id_producto, id_usuario, tipo, cantidad, fecha, motivo, observaciones, id_entrada, id_venta", {
+    .select("id_movimiento, id_producto, id_usuario, tipo, cantidad, fecha, motivo, observaciones, id_entrada, id_venta, costo_unitario, id_documento_ajuste, id_documento_merma", {
       count: "exact",
     })
     .order("fecha", { ascending: false })
     .limit(limite);
-  if (res.error && res.error.message.includes("id_venta")) {
+  if (res.error) {
     const fallback = await supabase
       .from("movimiento_inventario")
       .select("id_movimiento, id_producto, id_usuario, tipo, cantidad, fecha, motivo, observaciones", { count: "exact" })
