@@ -43,50 +43,53 @@ begin
   v_limite := now() - make_interval(months => p_meses);
 
   return query
-  select
-    'producto'::text,
-    p.id_producto,
-    p.nombre::text,
-    concat_ws(' · ', p.marca, p.capacidad),
-    a.created_at,
-    floor(extract(epoch from (now() - a.created_at)) / 86400)::integer,
-    nullif(a.detalle->>'motivo', '')
-  from public.producto p
-  join lateral (
-    select au.created_at, au.detalle
-      from public.auditoria au
-     where au.tabla = 'producto'
-       and au.id_registro = p.id_producto
-       and au.accion = 'baja'
-     order by au.created_at desc
-     limit 1
-  ) a on true
-  where p.estado::text = 'inactivo'
-    and a.created_at < v_limite
+  select c.tipo, c.id_registro, c.nombre, c.detalle, c.fecha_baja, c.dias_inactivo, c.motivo
+  from (
+    select
+      'producto'::text as tipo,
+      p.id_producto as id_registro,
+      p.nombre::text as nombre,
+      concat_ws(' · ', p.marca, p.capacidad) as detalle,
+      a.created_at as fecha_baja,
+      floor(extract(epoch from (now() - a.created_at)) / 86400)::integer as dias_inactivo,
+      nullif(a.detalle->>'motivo', '') as motivo
+    from public.producto p
+    join lateral (
+      select au.created_at, au.detalle
+        from public.auditoria au
+       where au.tabla = 'producto'
+         and au.id_registro = p.id_producto
+         and au.accion = 'baja'
+       order by au.created_at desc
+       limit 1
+    ) a on true
+    where p.estado::text = 'inactivo'
+      and a.created_at < v_limite
 
-  union all
+    union all
 
-  select
-    'proveedor'::text,
-    pr.id_proveedor,
-    pr.nombre::text,
-    concat_ws(' · ', nullif(pr.ruc, ''), nullif(pr.email, '')),
-    a.created_at,
-    floor(extract(epoch from (now() - a.created_at)) / 86400)::integer,
-    nullif(a.detalle->>'motivo', '')
-  from public.proveedor pr
-  join lateral (
-    select au.created_at, au.detalle
-      from public.auditoria au
-     where au.tabla = 'proveedor'
-       and au.id_registro = pr.id_proveedor
-       and au.accion = 'baja'
-     order by au.created_at desc
-     limit 1
-  ) a on true
-  where pr.estado::text = 'inactivo'
-    and a.created_at < v_limite
-  order by fecha_baja asc, tipo, id_registro;
+    select
+      'proveedor'::text as tipo,
+      pr.id_proveedor as id_registro,
+      pr.nombre::text as nombre,
+      concat_ws(' · ', nullif(pr.ruc, ''), nullif(pr.email, '')) as detalle,
+      a.created_at as fecha_baja,
+      floor(extract(epoch from (now() - a.created_at)) / 86400)::integer as dias_inactivo,
+      nullif(a.detalle->>'motivo', '') as motivo
+    from public.proveedor pr
+    join lateral (
+      select au.created_at, au.detalle
+        from public.auditoria au
+       where au.tabla = 'proveedor'
+         and au.id_registro = pr.id_proveedor
+         and au.accion = 'baja'
+       order by au.created_at desc
+       limit 1
+    ) a on true
+    where pr.estado::text = 'inactivo'
+      and a.created_at < v_limite
+  ) c
+  order by c.fecha_baja asc, c.tipo, c.id_registro;
 end;
 $$;
 
