@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { EstadoPill } from "@/components/ui/stock-pill";
 import { EditarProveedorModal } from "./editar-proveedor-modal";
 import { CambiarEstadoProveedorButton } from "./cambiar-estado-proveedor-button";
+import { LimpiezaRegistrosButton } from "@/components/shared/limpieza-registros-button";
 
 const POR_PAGINA = 8;
 
@@ -90,6 +91,7 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
           <option value="activo">Activos</option>
           <option value="inactivo">Inactivos</option>
         </Select>
+        <LimpiezaRegistrosButton tipo="proveedor" onSuccess={() => router.refresh()} />
       </div>
 
       <div className="overflow-x-auto">

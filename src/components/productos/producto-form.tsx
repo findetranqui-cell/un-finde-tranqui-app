@@ -13,7 +13,6 @@ import { Field, FormSection, Input, Select } from "@/components/ui/field";
 import { Button, LinkButton } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { CategoriaSelect } from "./categoria-select";
-import { EliminarProductoButton } from "./eliminar-producto-button";
 
 const VACIO: ProductoInput = {
   id_categoria: 0,
@@ -363,15 +362,7 @@ export function ProductoForm({
         </FormSection>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-6">
-          <div>
-            {editando && idProducto !== undefined && (
-              <EliminarProductoButton
-                idProducto={idProducto}
-                nombre={producto?.nombre ?? "Producto"}
-                onSuccess={onGuardado}
-              />
-            )}
-          </div>
+          <div />
           <div className="flex items-center gap-3">
             {onCancel ? (
               <Button variant="secondary" type="button" onClick={onCancel}>Cancelar</Button>

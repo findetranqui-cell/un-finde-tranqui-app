@@ -5,6 +5,18 @@
  */
 
 export type EstadoGeneral = "activo" | "inactivo";
+export type TipoRegistroLimpieza = "producto" | "proveedor";
+
+/** Registro inactivo que ya superó el plazo de retención configurado. */
+export interface CandidatoLimpieza {
+  tipo: TipoRegistroLimpieza;
+  id_registro: number;
+  nombre: string;
+  detalle: string | null;
+  fecha_baja: string;
+  dias_inactivo: number;
+  motivo: string | null;
+}
 export type RolUsuario = "administrador" | "inventariado" | "dueno";
 export type TipoMovimiento = "entrada" | "salida";
 export type EstadoAlerta = "activa" | "resuelta";
