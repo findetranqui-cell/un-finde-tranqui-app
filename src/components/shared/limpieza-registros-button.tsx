@@ -34,6 +34,7 @@ export function LimpiezaRegistrosButton({
   const [candidatos, setCandidatos] = useState<CandidatoLimpieza[]>([]);
   const [seleccionados, setSeleccionados] = useState<Set<number>>(new Set());
   const etiqueta = tipo === "producto" ? "productos" : "proveedores";
+  const singular = tipo === "producto" ? "producto" : "proveedor";
 
   async function cargar() {
     setCargando(true);
@@ -188,7 +189,7 @@ export function LimpiezaRegistrosButton({
           }
         >
           <p className="text-slate-700">
-            Vas a eliminar {seleccionados.size === 1 ? "este registro" : `estos ${seleccionados.size} registros`} de {etiqueta}. ¿Estás seguro?
+            Vas a eliminar {seleccionados.size === 1 ? `este ${singular}` : `estos ${seleccionados.size} ${etiqueta}`}. ¿Estás seguro?
           </p>
           <p className="mt-3 text-sm text-muted">Los documentos históricos se conservarán.</p>
         </Modal>
