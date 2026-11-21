@@ -44,19 +44,13 @@ export function descargarDuplicadoVenta(v: VentaConDetalle) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const ancho = doc.internal.pageSize.getWidth();
 
-  // Marca visible para distinguir el duplicado del comprobante original.
-  doc.setTextColor(220, 38, 38);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(28);
-  doc.text("DUPLICADO", ancho - 14, 18, { align: "right" });
-
   doc.setTextColor(10, 37, 64);
   doc.setFontSize(17);
   doc.text("Un Finde Tranqui", 14, 18);
   doc.setFontSize(10);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  doc.text("Copia de venta registrada", 14, 25);
+  doc.text("Comprobante de venta", 14, 25);
 
   doc.setDrawColor(203, 213, 225);
   doc.line(14, 31, ancho - 14, 31);
@@ -140,11 +134,11 @@ export function descargarDuplicadoVenta(v: VentaConDetalle) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.setTextColor(100, 116, 139);
-  doc.text("Este documento es un duplicado de una venta ya registrada.", 14, pieY + 7);
+  doc.text("Documento generado desde el registro de ventas.", 14, pieY + 7);
   doc.text(`Generado el ${limaDateTime.format(new Date())}`, 14, pieY + 13);
-  doc.text("No modifica ni vuelve a registrar la venta original.", 14, pieY + 19);
+  doc.text("La información corresponde a la venta registrada.", 14, pieY + 19);
 
-  const nombreArchivo = `duplicado-${documento(v).replace(/[^a-zA-Z0-9-]/g, "_")}.pdf`;
+  const nombreArchivo = `boleta-${documento(v).replace(/[^a-zA-Z0-9-]/g, "_")}.pdf`;
   doc.save(nombreArchivo);
 }
 
