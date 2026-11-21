@@ -24,6 +24,7 @@ export function formatFecha(iso: string) {
   return new Intl.DateTimeFormat("es-PE", {
     dateStyle: "short",
     timeStyle: "short",
+    timeZone: "America/Lima",
   }).format(new Date(iso));
 }
 
