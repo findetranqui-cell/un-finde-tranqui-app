@@ -183,7 +183,10 @@ $$;
 
 -- Compatibilidad con el endpoint antiguo: ya no permite eliminar antes del
 -- plazo ni elimina físicamente; delega en el mismo flujo seguro.
-create or replace function public.eliminar_producto_logicamente(integer, text)
+create or replace function public.eliminar_producto_logicamente(
+  p_id_producto integer,
+  p_motivo text
+)
 returns jsonb
 language sql
 security definer
