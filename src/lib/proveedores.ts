@@ -32,6 +32,7 @@ export async function getProveedoresTodos(): Promise<ProveedorConConteo[]> {
   const { data, error } = await supabase
     .from("proveedor")
     .select(`${COLUMNAS}, producto_proveedor(producto(estado))`)
+    .neq("estado", "fuera_de_uso")
     .order("id_proveedor");
   if (error) throw new Error(error.message);
   return (data ?? []).map((fila) => {
@@ -54,7 +55,7 @@ export async function getProveedoresTodos(): Promise<ProveedorConConteo[]> {
 export async function getProveedor(id: number): Promise<Proveedor | null> {
   if (!supabaseConfigurado) return mock.proveedores.find((p) => p.id_proveedor === id) ?? null;
   const supabase = await createClient();
-  const { data, error } = await supabase.from("proveedor").select(COLUMNAS).eq("id_proveedor", id).maybeSingle();
+  const { data, error } = await supabase.from("proveedor").select(COLUMNAS).eq("id_proveedor", id).neq("estado", "fuera_de_uso").maybeSingle();
   if (error) throw new Error(error.message);
   return data as Proveedor | null;
 }
@@ -224,22 +225,14 @@ export async function cambiarEstadoProveedor(
 export async function eliminarProveedor(
   supabase: SupabaseClient,
   id: number,
-): Promise<Resultado<{ id_proveedor: number }>> {
-  const { count, error: errConteo } = await supabase
-    .from("producto_proveedor")
-    .select("id_proveedor", { count: "exact", head: true })
-    .eq("id_proveedor", id);
-  if (errConteo) return errorBD(errConteo);
-  if ((count ?? 0) > 0) {
-    return {
-      ok: false,
-      status: 409,
-      error: `No se puede eliminar: el proveedor tiene ${count} producto(s) o precio(s) asociados. Puedes desactivarlo.`,
-    };
-  }
-
-  const { data, error } = await supabase.from("proveedor").delete().eq("id_proveedor", id).select("id_proveedor");
+): Promise<Resultado<{ id_proveedor: number; estado: "fuera_de_uso" }>> {
+  const { data, error } = await supabase.rpc("depurar_proveedor", {
+    p_id_proveedor: id,
+    p_motivo: "Depuración solicitada desde limpieza de registros",
+  });
   if (error) return errorBD(error);
-  if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
-  return { ok: true, status: 200, data: { id_proveedor: id } };
+  if (!data || typeof data !== "object") return { ok: false, status: 404, error: "El proveedor no existe" };
+  const resultado = data as { id_proveedor?: number; estado?: string };
+  if (!resultado.id_proveedor || resultado.estado !== "fuera_de_uso") return { ok: false, status: 500, error: "No se pudo depurar el proveedor" };
+  return { ok: true, status: 200, data: { id_proveedor: resultado.id_proveedor, estado: "fuera_de_uso" } };
 }

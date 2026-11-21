@@ -2,7 +2,8 @@
  *   GET   /api/proveedores/:id → un proveedor
  *   PUT   /api/proveedores/:id → modifica un proveedor
  *   PATCH /api/proveedores/:id → baja/reactivación con motivo { estado, motivo? }
- *   DELETE /api/proveedores/:id → elimina si no tiene productos asociados
+ *   DELETE /api/proveedores/:id → deshabilitado; la depuración se hace desde
+ *   la limpieza general y valida el plazo de dos meses.
  *
  * Fix de cliente Supabase: la RPC `cambiar_estado_proveedor` es SECURITY DEFINER
  * y valida `auth.uid()`. Todos los handlers usan `clienteSesionBackend()` por
@@ -18,7 +19,6 @@ import { clienteSesionBackend } from "@/lib/supabase/backend";
 import {
   actualizarProveedor,
   cambiarEstadoProveedor,
-  eliminarProveedor,
   getProveedor,
   getMotivoBajaProveedor,
   validarEstado,
@@ -121,16 +121,8 @@ export async function DELETE(_req: NextRequest, ctx: Ctx) {
   const id = idValido((await ctx.params).id);
   if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
 
-  if (!supabaseConfigurado) {
-    return NextResponse.json({ data: null, mensaje: "Proveedor eliminado (modo prueba, no se guardó)" });
-  }
-
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-
-  const res = await eliminarProveedor(cliente.data, id);
-  if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
-
-  revalidar();
-  return NextResponse.json({ data: res.data, mensaje: "Proveedor eliminado correctamente" });
+  return NextResponse.json(
+    { error: "La depuración se realiza desde Limpieza de registros y solo aplica tras dos meses inactivo" },
+    { status: 405, headers: { Allow: "GET, PUT, PATCH" } },
+  );
 }

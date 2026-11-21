@@ -275,7 +275,7 @@ export async function eliminarProductoLogicamente(
   id: number,
   motivo: string,
 ): Promise<Resultado<{ id_producto: number; estado: "fuera_de_uso" }>> {
-  const { data, error } = await supabase.rpc("eliminar_producto_logicamente", {
+  const { data, error } = await supabase.rpc("depurar_producto", {
     p_id_producto: id,
     p_motivo: motivo.trim(),
   });

@@ -12,6 +12,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { toast } from "sonner";
 import { EditarProductoModal } from "./editar-producto-modal";
 import { CambiarEstadoProductoButton } from "./cambiar-estado-producto-button";
+import { LimpiezaRegistrosButton } from "@/components/shared/limpieza-registros-button";
 
 const POR_PAGINA = 8;
 
@@ -157,6 +158,10 @@ export function ProductosTable({
         <Button variant="secondary" onClick={exportarCSV}>
           <Download className="size-4" /> Exportar
         </Button>
+        <LimpiezaRegistrosButton
+          tipo="producto"
+          onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
+        />
       </div>
 
       <div className="overflow-x-auto" aria-busy={cargando}>

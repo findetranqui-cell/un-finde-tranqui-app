@@ -203,6 +203,57 @@ begin
 end $$;
 
 -- -----------------------------------------------------------------------------
+-- Candidatos de limpieza UT-357 — solo desarrollo local
+--
+-- Estas filas permiten probar el plazo de dos meses después de `supabase db
+-- reset`. No se ejecutan en proyectos hosted salvo que alguien incluya
+-- explícitamente este seed. Las fechas de baja son intencionalmente antiguas.
+-- -----------------------------------------------------------------------------
+insert into public.proveedor (nombre, ruc, direccion, contacto, telefono, email, estado)
+select v.nombre, v.ruc, v.direccion, null, null, v.email, 'inactivo'::public.estado_general
+from (values
+  ('UT357 Demo Norte', '20970000001', 'Dirección de prueba 1', 'ut357-norte@example.com'),
+  ('UT357 Demo Sur', '20970000002', 'Dirección de prueba 2', 'ut357-sur@example.com'),
+  ('UT357 Demo Central', '20970000003', 'Dirección de prueba 3', 'ut357-central@example.com'),
+  ('UT357 Demo Andinos', '20970000004', 'Dirección de prueba 4', 'ut357-andinos@example.com'),
+  ('UT357 Demo Pacífico', '20970000005', 'Dirección de prueba 5', 'ut357-pacifico@example.com')
+) as v(nombre, ruc, direccion, email)
+where not exists (select 1 from public.proveedor p where p.nombre = v.nombre);
+
+insert into public.producto
+  (id_categoria, nombre, marca, capacidad, anada, stock_actual, stock_minimo, precio_venta, estado)
+select
+  (select id_categoria from public.categoria where nombre = 'Vino' limit 1),
+  v.nombre, 'UT357 Demo', v.capacidad, 2024, 0, 0, 0, 'inactivo'::public.estado_general
+from (values
+  ('UT357 Producto Reserva', '750 ml'),
+  ('UT357 Producto Roble', '700 ml'),
+  ('UT357 Producto Botánico', '750 ml'),
+  ('UT357 Producto Añejo', '1 L'),
+  ('UT357 Producto Mosto Verde', '700 ml'),
+  ('UT357 Producto Artesanal', '355 ml')
+) as v(nombre, capacidad)
+where not exists (select 1 from public.producto p where p.nombre = v.nombre);
+
+insert into public.auditoria (tabla, id_registro, accion, id_usuario, detalle, created_at)
+select 'proveedor', p.id_proveedor,
+  'baja', (select id from auth.users where email = 'admin@unfindetranqui.pe'),
+  jsonb_build_object('estado_anterior', 'activo', 'estado_nuevo', 'inactivo', 'motivo', 'Candidato de prueba UT-357'),
+  now() - make_interval(months => 3)
+from public.proveedor p
+where p.nombre like 'UT357 Demo %'
+  and not exists (select 1 from public.auditoria a where a.tabla = 'proveedor' and a.id_registro = p.id_proveedor and a.accion = 'baja');
+
+insert into public.auditoria (tabla, id_registro, accion, id_usuario, detalle, created_at)
+select 'producto', p.id_producto,
+  'baja', (select id from auth.users where email = 'admin@unfindetranqui.pe'),
+  jsonb_build_object('estado_anterior', 'activo', 'estado_nuevo', 'inactivo', 'motivo', 'Candidato de prueba UT-357'),
+  now() - make_interval(months => 3)
+from public.producto p
+where p.nombre like 'UT357 Producto %'
+  and not exists (select 1 from public.auditoria a where a.tabla = 'producto' and a.id_registro = p.id_producto and a.accion = 'baja');
+
+-- -----------------------------------------------------------------------------
 -- 6) Movimientos de inventario (últimos 14 días)
 --
 -- El usuario responsable es siempre el admin de desarrollo. Las fechas son
