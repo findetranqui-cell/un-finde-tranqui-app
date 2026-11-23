@@ -29,6 +29,11 @@ function descargar(buffer: ArrayBuffer, nombre: string, mime: string) {
   URL.revokeObjectURL(url);
 }
 
+function escaparCsv(value: string | number) {
+  const texto = String(value);
+  return /[",\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
+}
+
 function rotuloAlcance(alcance: Alcance, desde?: string, hasta?: string) {
   if (alcance === "historial") return "Historial completo";
   if (desde && hasta) return `Periodo ${desde} al ${hasta}`;
@@ -39,6 +44,32 @@ function rotuloAlcance(alcance: Alcance, desde?: string, hasta?: string) {
 
 function baseNombre(producto: string, alcance: Alcance) {
   return `kardex-${nombreSeguro(producto)}-${alcance}-${new Date().toISOString().slice(0, 10)}`;
+}
+
+export function exportarKardexCsv({ filas, producto, capacidad, alcance, desde, hasta }: { filas: FilaKardex[]; producto: string; capacidad: string; alcance: Alcance; desde?: string; hasta?: string }) {
+  const datos = validarFilas(filas);
+  const encabezado = ["Fecha y Hora", "N° Documento", "Detalle / Motivo", "Entrada (Cant.)", "Salida (Cant.)", "Saldo Físico", "Costo Unitario (S/)", "Saldo Valorizado (S/)"];
+  const filasCsv = datos.map((fila) => [
+    fechaHora.format(new Date(fila.fecha)),
+    fila.numero_documento ?? "—",
+    fila.detalle_motivo,
+    fila.entrada || "",
+    fila.salida || "",
+    fila.saldo_fisico,
+    fila.costo_unitario.toFixed(2),
+    fila.saldo_valorizado.toFixed(2),
+  ]);
+  const total = ["", "", "TOTAL DEL PERIODO", datos.reduce((s, f) => s + f.entrada, 0), datos.reduce((s, f) => s + f.salida, 0), datos[datos.length - 1].saldo_fisico, "", datos[datos.length - 1].saldo_valorizado.toFixed(2)];
+  const contenido = [
+    ["Kardex", producto],
+    ["Capacidad", capacidad],
+    ["Alcance", rotuloAlcance(alcance, desde, hasta)],
+    [],
+    encabezado,
+    ...filasCsv,
+    total,
+  ].map((fila) => fila.map((valor) => escaparCsv(valor)).join(",")).join("\r\n");
+  descargar(new TextEncoder().encode(`\uFEFF${contenido}`).buffer, `${baseNombre(producto, alcance)}.csv`, "text/csv;charset=utf-8");
 }
 
 export async function exportarKardexExcel({ filas, producto, capacidad, alcance, desde, hasta }: { filas: FilaKardex[]; producto: string; capacidad: string; alcance: Alcance; desde?: string; hasta?: string }) {
