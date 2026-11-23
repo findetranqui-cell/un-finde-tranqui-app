@@ -1,7 +1,13 @@
 "use client";
 
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+
+// Varios flujos (por ejemplo, limpieza → confirmación) pueden mostrar un
+// segundo modal encima del primero. Se usa un contador para que cerrar el
+// modal superior no libere el scroll mientras el modal inferior sigue abierto.
+let bloqueosScroll = 0;
+let overflowOriginal = "";
 
 /**
  * Modal reutilizable con:
@@ -30,17 +36,21 @@ export function Modal({
 }) {
   const id = useId();
   const tituloId = `${id}-titulo`;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCloseRef.current(); };
     document.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
+    if (bloqueosScroll === 0) overflowOriginal = document.body.style.overflow;
+    bloqueosScroll += 1;
     document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
+      bloqueosScroll = Math.max(0, bloqueosScroll - 1);
+      if (bloqueosScroll === 0) document.body.style.overflow = overflowOriginal;
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div
