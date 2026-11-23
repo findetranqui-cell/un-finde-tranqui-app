@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import type { ReactNode } from "react";
 import { CalendarDays, FileSearch, RotateCcw, X } from "lucide-react";
 import { toast } from "sonner";
 import { ProductoAutocomplete, type ProductoAjuste } from "@/components/inventario/producto-autocomplete";
@@ -11,7 +12,7 @@ import { Field, Input } from "@/components/ui/field";
 
 function hoyLima() { return new Date().toLocaleDateString("en-CA", { timeZone: "America/Lima" }); }
 
-export function KardexFiltros({ productos, productoInicial, desdeInicial = "", hastaInicial = "" }: { productos: ProductoAjuste[]; productoInicial?: ProductoAjuste; desdeInicial?: string; hastaInicial?: string }) {
+export function KardexFiltros({ productos, productoInicial, desdeInicial = "", hastaInicial = "", exportAction }: { productos: ProductoAjuste[]; productoInicial?: ProductoAjuste; desdeInicial?: string; hastaInicial?: string; exportAction?: ReactNode }) {
   const router = useRouter();
   const [producto, setProducto] = useState<ProductoAjuste | undefined>(productoInicial);
   const [desde, setDesde] = useState(desdeInicial);
@@ -30,7 +31,7 @@ export function KardexFiltros({ productos, productoInicial, desdeInicial = "", h
   function limpiar() { setProducto(undefined); setDesde(""); setHasta(""); startTransition(() => router.push("/movimientos")); }
   return (
     <Card>
-      <CardHeader title="Consultar Kardex" icon={<FileSearch className="size-4 text-brand" />} />
+      <CardHeader title="Consultar Kardex" icon={<FileSearch className="size-4 text-brand" />} action={exportAction} />
       <form onSubmit={buscar} className="space-y-4 p-5" noValidate>
         <Field label="Producto" htmlFor="kardex-producto" required hint="Busca y selecciona el producto que quieres auditar.">
           {producto ? <div className="flex min-h-9 items-center justify-between gap-3 rounded-md border border-brand/30 bg-brand-tint px-3 text-sm"><span className="truncate font-medium text-navy">{producto.nombre} · {producto.capacidad}</span><button type="button" onClick={() => setProducto(undefined)} className="shrink-0 rounded p-1 text-muted hover:bg-white hover:text-navy" aria-label="Cambiar producto"><X className="size-4" /></button></div> : <ProductoAutocomplete productos={productos} idsYaAgregados={[]} onSeleccionar={setProducto} />}

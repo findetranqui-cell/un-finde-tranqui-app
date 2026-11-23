@@ -23,11 +23,12 @@ export default async function KardexPage({ searchParams }: PageProps<"/movimient
   const productoInicial = opciones.find((producto) => producto.id_producto === productoId);
   const kardex = productoInicial ? await getKardexProducto(productoInicial.id_producto, desde, hasta) : null;
   const kardexCompleto = productoInicial && (desde || hasta) ? await getKardexProducto(productoInicial.id_producto) : kardex;
+  const exportAction = productoInicial && kardex ? <KardexExportButton filasPeriodo={kardex.filas} filasHistorial={kardexCompleto?.filas ?? kardex.filas} producto={kardex.producto.nombre} capacidad={kardex.producto.capacidad} desde={desde} hasta={hasta} /> : undefined;
 
   return (
     <>
       <PageHeader title="Kardex" subtitle="Consulta histórica, física y valorizada de los movimientos de inventario" />
-      <KardexFiltros productos={opciones} productoInicial={productoInicial} desdeInicial={desde} hastaInicial={hasta} />
+      <KardexFiltros productos={opciones} productoInicial={productoInicial} desdeInicial={desde} hastaInicial={hasta} exportAction={exportAction} />
       {!productoInicial && <div className="mt-6"><Alert tone="info" title="Selecciona un producto para comenzar">El Kardex se consulta producto por producto para mostrar el saldo físico y valorizado con trazabilidad.</Alert></div>}
       {productoInicial && kardex && <>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -35,7 +36,7 @@ export default async function KardexPage({ searchParams }: PageProps<"/movimient
           <KpiCard label="Stock físico actual" value={formatNumber(kardex.producto.stock_actual)} note="Unidades disponibles" tone="success" icon={<Boxes className="size-4" />} />
           <KpiCard label="Valor del inventario" value={formatSoles(kardex.valor_inventario)} note={`Costo vigente: ${formatSoles(kardex.costo_actual)}`} icon={<CircleDollarSign className="size-4" />} />
         </div>
-        <div className="mt-6"><KardexTable filas={kardex.filas} action={<KardexExportButton filasPeriodo={kardex.filas} filasHistorial={kardexCompleto?.filas ?? kardex.filas} producto={kardex.producto.nombre} capacidad={kardex.producto.capacidad} desde={desde} hasta={hasta} />} /></div>
+        <div className="mt-6"><KardexTable filas={kardex.filas} /></div>
       </>}
     </>
   );
