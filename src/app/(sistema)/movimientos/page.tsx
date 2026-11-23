@@ -8,6 +8,7 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Alert } from "@/components/ui/alert";
 import { KardexFiltros } from "@/components/kardex/kardex-filtros";
 import { KardexTable } from "@/components/kardex/kardex-table";
+import { KardexExportButton } from "@/components/kardex/kardex-export-button";
 import type { ProductoAjuste } from "@/components/inventario/producto-autocomplete";
 
 export const metadata: Metadata = { title: "Kardex" };
@@ -21,11 +22,13 @@ export default async function KardexPage({ searchParams }: PageProps<"/movimient
   const opciones: ProductoAjuste[] = productos.map((producto) => ({ id_producto: producto.id_producto, nombre: producto.nombre, capacidad: producto.capacidad, stock_teorico: producto.stock_actual, costo_unitario: producto.precio_venta, proveedores_count: 0 }));
   const productoInicial = opciones.find((producto) => producto.id_producto === productoId);
   const kardex = productoInicial ? await getKardexProducto(productoInicial.id_producto, desde, hasta) : null;
+  const kardexCompleto = productoInicial && (desde || hasta) ? await getKardexProducto(productoInicial.id_producto) : kardex;
+  const exportAction = productoInicial && kardex ? <KardexExportButton filasPeriodo={kardex.filas} filasHistorial={kardexCompleto?.filas ?? kardex.filas} producto={kardex.producto.nombre} capacidad={kardex.producto.capacidad} desde={desde} hasta={hasta} /> : undefined;
 
   return (
     <>
       <PageHeader title="Kardex" subtitle="Consulta histórica, física y valorizada de los movimientos de inventario" />
-      <KardexFiltros productos={opciones} productoInicial={productoInicial} desdeInicial={desde} hastaInicial={hasta} />
+      <KardexFiltros productos={opciones} productoInicial={productoInicial} desdeInicial={desde} hastaInicial={hasta} exportAction={exportAction} />
       {!productoInicial && <div className="mt-6"><Alert tone="info" title="Selecciona un producto para comenzar">El Kardex se consulta producto por producto para mostrar el saldo físico y valorizado con trazabilidad.</Alert></div>}
       {productoInicial && kardex && <>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

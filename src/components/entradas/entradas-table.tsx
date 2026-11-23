@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/field";
 import { StatusPill } from "@/components/ui/status-pill";
+import { DescargarEntradaButton } from "./descargar-entrada-button";
 
 const POR_PAGINA = 10;
 
@@ -137,7 +138,7 @@ export function EntradasTable({ entradas }: { entradas: Entrada[] }) {
                 <td className="px-4 py-3 text-right font-mono">{formatSoles(e.subtotal)}</td>
                 <td className="px-4 py-3 text-right font-mono font-semibold">{formatSoles(e.total)}</td>
                 <td className="px-4 py-3"><StatusPill tone={e.estado === "registrada" ? "success" : "danger"}>{e.estado === "registrada" ? "Registrada" : "Anulada"}</StatusPill></td>
-                <td className="px-4 py-3 text-center"><Link href={`/entradas/${e.id_entrada}`} className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline"><Eye className="size-3.5" aria-hidden /> Ver doc.</Link></td>
+                <td className="px-4 py-3 text-center"><div className="inline-flex items-center justify-center gap-3"><Link href={`/entradas/${e.id_entrada}`} className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline" title="Ver documento"><Eye className="size-3.5" aria-hidden /> Ver doc.</Link><DescargarEntradaButton idEntrada={e.id_entrada} /></div></td>
               </tr>
             ))}
           </tbody>

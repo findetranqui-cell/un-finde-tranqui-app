@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { VentaConDetalle } from "@/lib/types";
 import { descargarDuplicadoVenta } from "@/lib/venta-pdf";
@@ -31,11 +31,12 @@ export function DescargarDuplicadoVentaButton({ idVenta }: { idVenta: number }) 
       type="button"
       onClick={() => void descargar()}
       disabled={cargando}
-      className="inline-flex items-center gap-1 text-brand hover:text-brand-hover hover:underline disabled:pointer-events-none disabled:opacity-50"
-      title="Descargar duplicado en PDF"
+      className="inline-flex size-7 items-center justify-center rounded-md text-brand hover:bg-brand-tint hover:text-brand-hover disabled:pointer-events-none disabled:opacity-50"
+      title="Descargar boleta"
+      aria-label="Descargar boleta"
+      aria-busy={cargando}
     >
-      <Download className="size-3.5" aria-hidden />
-      {cargando ? "Generando…" : "Descargar duplicado"}
+      {cargando ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Download className="size-4" aria-hidden />}
     </button>
   );
 }
