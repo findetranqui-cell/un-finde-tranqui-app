@@ -8,6 +8,7 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Alert } from "@/components/ui/alert";
 import { KardexFiltros } from "@/components/kardex/kardex-filtros";
 import { KardexTable } from "@/components/kardex/kardex-table";
+import { KardexExportButton } from "@/components/kardex/kardex-export-button";
 import type { ProductoAjuste } from "@/components/inventario/producto-autocomplete";
 
 export const metadata: Metadata = { title: "Kardex" };
@@ -21,6 +22,7 @@ export default async function KardexPage({ searchParams }: PageProps<"/movimient
   const opciones: ProductoAjuste[] = productos.map((producto) => ({ id_producto: producto.id_producto, nombre: producto.nombre, capacidad: producto.capacidad, stock_teorico: producto.stock_actual, costo_unitario: producto.precio_venta, proveedores_count: 0 }));
   const productoInicial = opciones.find((producto) => producto.id_producto === productoId);
   const kardex = productoInicial ? await getKardexProducto(productoInicial.id_producto, desde, hasta) : null;
+  const kardexCompleto = productoInicial && (desde || hasta) ? await getKardexProducto(productoInicial.id_producto) : kardex;
 
   return (
     <>
@@ -33,7 +35,7 @@ export default async function KardexPage({ searchParams }: PageProps<"/movimient
           <KpiCard label="Stock físico actual" value={formatNumber(kardex.producto.stock_actual)} note="Unidades disponibles" tone="success" icon={<Boxes className="size-4" />} />
           <KpiCard label="Valor del inventario" value={formatSoles(kardex.valor_inventario)} note={`Costo vigente: ${formatSoles(kardex.costo_actual)}`} icon={<CircleDollarSign className="size-4" />} />
         </div>
-        <div className="mt-6"><KardexTable filas={kardex.filas} /></div>
+        <div className="mt-6"><KardexTable filas={kardex.filas} action={<KardexExportButton filasPeriodo={kardex.filas} filasHistorial={kardexCompleto?.filas ?? kardex.filas} producto={kardex.producto.nombre} capacidad={kardex.producto.capacidad} desde={desde} hasta={hasta} />} /></div>
       </>}
     </>
   );
