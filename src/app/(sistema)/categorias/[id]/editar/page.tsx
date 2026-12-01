@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCategoria } from "@/lib/categorias";
-import { PageHeader } from "@/components/ui/page-header";
-import { CategoriaForm } from "@/components/categorias/categoria-form";
+import { getCategoria } from "@/modules/categorias/categorias.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { CategoriaForm } from "@/modules/categorias/components/categoria-form";
 
 export const metadata: Metadata = { title: "Editar categoría" };
 

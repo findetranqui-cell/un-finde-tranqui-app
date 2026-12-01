@@ -17,16 +17,16 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getProducto } from "@/lib/data";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { getProducto } from "@/modules/productos/productos.queries";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
 import {
   actualizarProducto,
   eliminarProductoLogicamente,
   getMotivoBajaProducto,
   validarEliminacionProducto,
   validarProducto,
-} from "@/lib/productos";
+} from "@/modules/productos/productos.service";
 
 function idValido(id: string) {
   const n = Number(id);

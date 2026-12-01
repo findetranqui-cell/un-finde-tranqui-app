@@ -1,15 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
 import {
   candidatosDePrueba,
   depurarCandidatoDePrueba,
   depurarRegistro,
   getCandidatosLimpieza,
   migracionPendiente,
-} from "@/lib/limpieza-registros";
-import type { TipoRegistroLimpieza } from "@/lib/types";
+} from "@/modules/limpieza-registros/limpieza-registros.service";
+import type { TipoRegistroLimpieza } from "@/modules/limpieza-registros/limpieza-registros.types";
 
 const tipos: TipoRegistroLimpieza[] = ["producto", "proveedor"];
 function esTipo(value: unknown): value is TipoRegistroLimpieza {

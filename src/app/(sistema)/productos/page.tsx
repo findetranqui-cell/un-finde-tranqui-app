@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { getCategorias, getProductosPaginados } from "@/lib/data";
-import { getProveedoresTodos } from "@/lib/proveedores";
-import { PageHeader } from "@/components/ui/page-header";
-import { ProductosTable } from "@/components/productos/productos-table";
+import { getCategorias } from "@/modules/categorias/categorias.queries";
+import { getProductosPaginados } from "@/modules/productos/productos.queries";
+import { getProveedoresTodos } from "@/modules/proveedores/proveedores.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { ProductosTable } from "@/modules/productos/components/productos-table";
 
 export const metadata: Metadata = { title: "Productos" };
 

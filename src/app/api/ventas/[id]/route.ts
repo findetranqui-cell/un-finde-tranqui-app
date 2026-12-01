@@ -5,10 +5,10 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { getVenta } from "@/lib/data";
-import { anularVenta, validarAnulacion } from "@/lib/ventas";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
+import { getVenta } from "@/modules/ventas/ventas.queries";
+import { anularVenta, validarAnulacion } from "@/modules/ventas/ventas.service";
 
 function idValido(v: string) {
   const n = Number(v);

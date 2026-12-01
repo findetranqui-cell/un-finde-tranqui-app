@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { getUsuarioActual } from "@/lib/data";
-import { getProductosMerma, getSiguienteIdMerma } from "@/lib/mermas";
-import { codigoMerma } from "@/lib/utils";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { MermaForm } from "@/components/inventario/merma-form";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getProductosMerma, getSiguienteIdMerma } from "@/modules/mermas/mermas.service";
+import { codigoMerma } from "@/shared/utils";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { MermaForm } from "@/modules/mermas/components/merma-form";
 
 export const metadata: Metadata = { title: "Registrar merma" };
 

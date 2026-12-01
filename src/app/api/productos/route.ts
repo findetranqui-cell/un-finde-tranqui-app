@@ -5,9 +5,9 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getProductosPaginados } from "@/lib/data";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteBackend, crearProducto, validarProducto } from "@/lib/productos";
+import { getProductosPaginados } from "@/modules/productos/productos.queries";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteBackend, crearProducto, validarProducto } from "@/modules/productos/productos.service";
 
 function enteroPositivo(valor: string | null, porDefecto: number) {
   if (valor === null) return porDefecto;

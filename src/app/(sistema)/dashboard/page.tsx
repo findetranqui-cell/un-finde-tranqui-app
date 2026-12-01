@@ -14,15 +14,16 @@ import {
   TrendingUp,
   Trophy,
 } from "lucide-react";
-import { getResumenDashboard, getUsuarioActual } from "@/lib/data";
-import { getPanelDueno, type FormaPago } from "@/lib/panel";
-import { cn, formatNumber, formatSoles } from "@/lib/utils";
-import { PageHeader } from "@/components/ui/page-header";
-import { Card, CardHeader } from "@/components/ui/card";
-import { LinkButton } from "@/components/ui/button";
-import { VentasChart } from "@/components/dashboard/ventas-chart";
-import { ProductosMasVendidos } from "@/components/dashboard/productos-mas-vendidos";
-import { MovimientosChart } from "@/components/dashboard/movimientos-chart";
+import { getResumenDashboard } from "@/modules/dashboard/dashboard.queries";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getPanelDueno, type FormaPago } from "@/modules/dashboard/panel";
+import { cn, formatNumber, formatSoles } from "@/shared/utils";
+import { PageHeader } from "@/shared/ui/page-header";
+import { Card, CardHeader } from "@/shared/ui/card";
+import { LinkButton } from "@/shared/ui/button";
+import { VentasChart } from "@/modules/dashboard/components/ventas-chart";
+import { ProductosMasVendidos } from "@/modules/dashboard/components/productos-mas-vendidos";
+import { MovimientosChart } from "@/modules/dashboard/components/movimientos-chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
 

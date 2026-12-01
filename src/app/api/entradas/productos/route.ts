@@ -5,9 +5,9 @@
  */
 import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
-import { productoEntradaSchema } from "@/lib/validations";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteBackend, crearProducto } from "@/lib/productos";
+import { productoEntradaSchema } from "@/modules/productos/productos.schema";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteBackend, crearProducto } from "@/modules/productos/productos.service";
 
 export async function POST(request: Request) {
   let body: unknown;

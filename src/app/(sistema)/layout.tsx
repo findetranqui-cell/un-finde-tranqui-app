@@ -1,5 +1,5 @@
-import { Navbar } from "@/components/layout/navbar";
-import { getUsuarioActual } from "@/lib/data";
+import { Navbar } from "@/shared/layout/navbar";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
 
 /**
  * Layout de todas las pantallas internas (las que llevan barra de navegación).

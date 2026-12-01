@@ -28,17 +28,30 @@ Sin `.env.local` la app funciona con **datos de prueba** (no guarda nada).
 ## Estructura
 
 ```
-src/app/(sistema)/    Pantallas con barra de navegación (route group, no aparece en la URL)
-src/app/login/        Acceso al sistema (Supabase Auth)
-src/app/api/          Endpoints del backend (productos, categorías, compras, sugerencias)
-src/app/actions/      Server Actions (movimientos, mermas, ajustes, cerrar sesión)
-src/components/       Componentes reutilizables (ui/, productos/, inventario/, compras-sugeridas/...)
-src/lib/supabase/     Clientes de Supabase (navegador, servidor, admin, backend)
-src/lib/              data.ts (lecturas), productos.ts / categorias.ts / compras-sugeridas.ts
-                      (lógica de endpoints), validations.ts (Zod), resultado.ts (contrato)
-src/proxy.ts          Refresca la sesión y manda a /login a quien no inició sesión
-supabase/             Migraciones, seed y configuración de la CLI (ver supabase/README.md)
-tests/                Pruebas con Vitest
+src/app/                    SOLO rutas de Next.js (páginas delgadas y endpoints)
+  (sistema)/                Pantallas con barra de navegación (route group, no aparece en la URL)
+  login/                    Acceso al sistema (Supabase Auth)
+  api/                      Endpoints del backend: validan y llaman al service del módulo
+src/modules/<módulo>/       Todo lo de un módulo del negocio en un solo lugar:
+  components/               Componentes de React del módulo
+  <módulo>.queries.ts       Lecturas (lo que usan las páginas)
+  <módulo>.service.ts       Lógica de los endpoints (crear, editar, dar de baja…)
+  <módulo>.schema.ts        Schemas de Zod (cliente y servidor)
+  <módulo>.types.ts         Tipos del dominio
+                            Módulos: auth, categorias, compras-sugeridas, dashboard, entradas,
+                            inventario (ajustes y movimientos), kardex, limpieza-registros,
+                            mermas, productos, proveedores, reportes, ventas
+src/shared/                 Lo que usan varios módulos
+  ui/                       Botones, modal, tarjetas, campos, pills
+  layout/                   Barra de navegación
+  components/               Modales compartidos (motivo, reactivar)
+  utils/                    Formatos (index.ts), Resultado<T>, notificaciones
+  types.ts, validations.ts  Tipos y helpers de Zod comunes
+src/db/                     Acceso a datos: clientes de Supabase, helpers de consulta, mock-data
+src/integrations/           APIs externas: RUC/DNI (Decolecta), teléfono/correo (Abstract)
+src/proxy.ts                Refresca la sesión y manda a /login a quien no inició sesión
+supabase/                   Migraciones, seed y configuración de la CLI (ver supabase/README.md)
+tests/<módulo>/             Pruebas con Vitest, agrupadas igual que src/modules
 ```
 
 ## Base de datos
@@ -106,7 +119,7 @@ Sin `.env.local` la app usa datos de prueba. Para usar la base real:
 4. Reiniciar `pnpm dev`. Ahora todas las pantallas piden login.
 
 Si una tabla o columna se llama distinto en la BD, el error aparece en pantalla y
-se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
+se corrige en `src/modules/<módulo>/<módulo>.queries.ts`. Para inspeccionar el esquema real:
 `supabase/revisar_esquema.sql`.
 
 ## Endpoints
@@ -134,7 +147,7 @@ se corrige en `src/lib/data.ts`. Para inspeccionar el esquema real:
 | GET | `/api/dashboard/productos-mas-vendidos` | Top N de productos por cantidad vendida en un periodo, con stock y mínimo | UT-247 |
 
 Los **movimientos, mermas y ajustes no tienen endpoint REST**: van por Server Actions
-(`src/app/actions/inventario.ts`), que llaman a las RPC transaccionales de PostgreSQL
+(`src/modules/inventario/inventario.actions.ts`), que llaman a las RPC transaccionales de PostgreSQL
 para registrar y actualizar stock en una sola transacción.
 
 > **Nota (UT-35):** el flujo de **ajuste especial multiproducto** sí tiene endpoint REST (`POST /api/ajustes`) porque necesita capturar `x-forwarded-for` y `x-estacion` del request para la auditoría avanzada. La Server Action `registrarAjuste` queda deprecada y solo sirve al flujo single-product heredado de UT-25/UT-29.
@@ -248,26 +261,26 @@ La lógica de dominio (`validations.ts`, `productos.ts`, `categorias.ts`,
 
 Suites relacionadas con UT-247:
 
-- `tests/sugerencias-compra-validation.test.ts` — schemas de query params.
-- `tests/api-compras-sugeridas-sugerencias.test.ts` — doble modo del endpoint de sugerencias.
-- `tests/api-dashboard-productos-mas-vendidos.test.ts` — top N del dashboard.
-- `tests/api-entradas-otro-documento.test.ts` — regresión del contrato `tipo_documento='otro'` que usa el generador.
+- `tests/compras-sugeridas/sugerencias-compra-validation.test.ts` — schemas de query params.
+- `tests/compras-sugeridas/api-compras-sugeridas-sugerencias.test.ts` — doble modo del endpoint de sugerencias.
+- `tests/dashboard/api-dashboard-productos-mas-vendidos.test.ts` — top N del dashboard.
+- `tests/entradas/api-entradas-otro-documento.test.ts` — regresión del contrato `tipo_documento='otro'` que usa el generador.
 
 Suites relacionadas con UT-27:
 
-- `tests/api-productos-proveedores.test.ts` — cubre los 5 criterios de aceptación,
+- `tests/productos/api-productos-proveedores.test.ts` — cubre los 5 criterios de aceptación,
   validaciones Zod, mapeo de errores `P0001`/`23505`/`PGRST202` y el guard defensivo
   de `POST /api/productos` (creación A1). No ejecuta la RPC SQL (eso queda cubierto
   por el checklist manual de la sección "Verificación manual", paso 7).
-- `tests/api-producto-detalle.test.ts` — ajustado para reflejar el uso de
+- `tests/productos/api-producto-detalle.test.ts` — ajustado para reflejar el uso de
   `clienteSesionBackend` en el `PUT`.
 
 Suites relacionadas con UT-35:
 
-- `tests/ajuste-especial-validation.test.ts` — schemas Zod del ajuste especial:
+- `tests/inventario/ajuste-especial-validation.test.ts` — schemas Zod del ajuste especial:
   mensajes literales del CA 3 y CA 4, duplicados, límites (1..200 filas),
   observación ≤ 500 caracteres.
-- `tests/api-ajustes.test.ts` — handler `POST /api/ajustes`: happy path (incluida
+- `tests/inventario/api-ajustes.test.ts` — handler `POST /api/ajustes`: happy path (incluida
   la verificación de que **no** se llama a `clienteBackend`), captura de
   `x-forwarded-for`/`x-estacion`, 400 de Zod con los mensajes del HU, 401 sin
   sesión, mapeo de `P0001`/`PGRST202`, y modo prueba.
@@ -276,20 +289,20 @@ Suites relacionadas con UT-35:
 
 No se suben claves reales al repositorio. La variable `SUPABASE_SERVICE_ROLE_KEY` es
 exclusiva del backend y nunca debe usarse en componentes del frontend. (Solo se usa
-en `src/lib/supabase/admin.ts`, y el endpoint verifica la sesión antes de usarla.)
+en `src/db/supabase/admin.ts`, y el endpoint verifica la sesión antes de usarla.)
 
 ## Arquitectura
 
-- **Lecturas:** `src/lib/data.ts` es el único punto de acceso a datos de las páginas.
+- **Lecturas:** `src/modules/<módulo>/<módulo>.queries.ts` es el único punto de acceso a datos de las páginas.
 Decide entre Supabase y mock según `.env.local`. Las lecturas nuevas específicas del
-dashboard (top de más vendidos) viven en `src/lib/dashboard.ts` para no mezclarlas con
-las consultas generales; el generador de compras sugeridas usa `src/lib/compras-sugeridas.ts`.
+dashboard (top de más vendidos) viven en `src/modules/dashboard/dashboard.service.ts` para no mezclarlas con
+las consultas generales; el generador de compras sugeridas usa `src/modules/compras-sugeridas/compras-sugeridas.service.ts`.
 - **Escrituras de producto y categoría:** endpoints REST en `src/app/api/`, con
-validación Zod compartida (`src/lib/validations.ts`) y lógica de dominio en
-`src/lib/productos.ts` y `src/lib/categorias.ts`.
-- **Contrato de retorno:** `src/lib/resultado.ts` define el tipo `Resultado<T>` que
+validación Zod compartida (`src/modules/<módulo>/<módulo>.schema.ts`) y lógica de dominio en
+`src/modules/productos/productos.service.ts` y `src/modules/categorias/categorias.service.ts`.
+- **Contrato de retorno:** `src/shared/utils/resultado.ts` define el tipo `Resultado<T>` que
 usan todos los módulos de dominio. Los helpers compartidos (por ejemplo
-`clienteBackend()`) viven en `src/lib/supabase/backend.ts`.
+`clienteBackend()`) viven en `src/db/supabase/backend.ts`.
 - **Asociación de proveedores a productos (UT-27):** el `PUT /api/productos/:id`
 mantiene el contrato *replace-all* (recibe el producto completo y su array de
 proveedores), pero internamente viaja a la RPC `actualizar_producto_con_proveedores`

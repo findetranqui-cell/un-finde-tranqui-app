@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { getCategorias, getProveedores } from "@/lib/data";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { ProductoForm } from "@/components/productos/producto-form";
+import { getCategorias } from "@/modules/categorias/categorias.queries";
+import { getProveedores } from "@/modules/proveedores/proveedores.queries";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { ProductoForm } from "@/modules/productos/components/producto-form";
 
 export const metadata: Metadata = { title: "Nuevo producto" };
 

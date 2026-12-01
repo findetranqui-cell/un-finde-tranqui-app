@@ -20,12 +20,12 @@
  * SECURITY INVOKER: el helper es_administrador() depende de auth.uid().
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { clienteSesionBackend } from "@/db/supabase/backend";
 import {
   getProveedoresConSugerencias,
   getSugerencias,
   validarPeriodo,
-} from "@/lib/compras-sugeridas";
+} from "@/modules/compras-sugeridas/compras-sugeridas.service";
 
 export async function GET(request: NextRequest) {
   // 1) Validar query params (formato YYYY-MM-DD, no futuras, rango coherente).

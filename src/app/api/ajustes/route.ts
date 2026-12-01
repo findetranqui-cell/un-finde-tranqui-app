@@ -22,17 +22,17 @@
  * están redactados para el usuario final.
  *
  * No hay GET en la colección: el historial de ajustes se sirve como Server
- * Component en `/ajustes` (ver `getAjustes()` en `src/lib/ajustes.ts`).
+ * Component en `/ajustes` (ver `getAjustes()` en `src/modules/inventario/ajustes.service.ts`).
  * Cualquier método distinto de POST recibe 405 por el propio router de Next.
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
 import {
   crearAjusteEspecial,
   validarAjusteEspecial,
-} from "@/lib/ajustes";
+} from "@/modules/inventario/ajustes.service";
 
 export async function POST(request: NextRequest) {
   // 1) El cuerpo debe ser JSON parseable

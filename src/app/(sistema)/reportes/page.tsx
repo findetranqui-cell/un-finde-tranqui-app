@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { ArrowLeftRight, FileBarChart, PackageX, TrendingDown } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
-import { Card } from "@/components/ui/card";
-import { LinkButton } from "@/components/ui/button";
-import { StatusPill } from "@/components/ui/status-pill";
+import { PageHeader } from "@/shared/ui/page-header";
+import { Card } from "@/shared/ui/card";
+import { LinkButton } from "@/shared/ui/button";
+import { StatusPill } from "@/shared/ui/status-pill";
 
 export const metadata: Metadata = { title: "Reportes" };
 

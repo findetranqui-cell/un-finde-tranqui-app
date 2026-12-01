@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { getUsuarioActual } from "@/lib/data";
-import { getProductoOpciones } from "@/lib/opciones";
-import { getCostosPromedio } from "@/lib/ajustes";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { AjusteEspecialForm } from "@/components/inventario/ajuste-especial-form";
-import type { ProductoAjuste } from "@/components/inventario/producto-autocomplete";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getProductoOpciones } from "@/modules/productos/productos.opciones";
+import { getCostosPromedio } from "@/modules/inventario/ajustes.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { AjusteEspecialForm } from "@/modules/inventario/components/ajuste-especial-form";
+import type { ProductoAjuste } from "@/modules/inventario/components/producto-autocomplete";
 
 export const metadata: Metadata = { title: "Nuevo ajuste especial" };
 

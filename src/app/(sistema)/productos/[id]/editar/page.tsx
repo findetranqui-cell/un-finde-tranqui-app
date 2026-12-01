@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getCategorias, getProducto } from "@/lib/data";
-import { getProveedoresTodos } from "@/lib/proveedores";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { ProductoForm } from "@/components/productos/producto-form";
+import { getCategorias } from "@/modules/categorias/categorias.queries";
+import { getProducto } from "@/modules/productos/productos.queries";
+import { getProveedoresTodos } from "@/modules/proveedores/proveedores.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { ProductoForm } from "@/modules/productos/components/producto-form";
 
 export const metadata: Metadata = { title: "Editar producto" };
 

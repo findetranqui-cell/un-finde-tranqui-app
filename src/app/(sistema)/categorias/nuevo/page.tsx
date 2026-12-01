@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/ui/page-header";
-import { CategoriaForm } from "@/components/categorias/categoria-form";
+import { PageHeader } from "@/shared/ui/page-header";
+import { CategoriaForm } from "@/modules/categorias/components/categoria-form";
 
 export const metadata: Metadata = { title: "Nueva categoría" };
 

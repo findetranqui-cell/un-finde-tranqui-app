@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getEntrada } from "@/lib/data";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { anularEntrada, clienteBackend } from "@/lib/entradas";
+import { getEntrada } from "@/modules/entradas/entradas.queries";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { anularEntrada, clienteBackend } from "@/modules/entradas/entradas.service";
 
 type Contexto = { params: Promise<{ id: string }> };
 

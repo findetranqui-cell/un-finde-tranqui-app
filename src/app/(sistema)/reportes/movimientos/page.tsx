@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Boxes, ListOrdered } from "lucide-react";
-import { getProductos } from "@/lib/data";
-import { getReporteMovimientos, hayFiltros, leerFiltros, MAX_FILAS_REPORTE } from "@/lib/reportes";
-import { formatNumber } from "@/lib/utils";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
-import { KpiCard } from "@/components/ui/kpi-card";
-import { Alert } from "@/components/ui/alert";
-import { FiltrosMovimientos } from "@/components/reportes/filtros-movimientos";
-import { MovimientosReporteTable } from "@/components/reportes/movimientos-reporte-table";
+import { getProductos } from "@/modules/productos/productos.queries";
+import { getReporteMovimientos, hayFiltros, leerFiltros, MAX_FILAS_REPORTE } from "@/modules/reportes/reportes.service";
+import { formatNumber } from "@/shared/utils";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { Card, CardHeader } from "@/shared/ui/card";
+import { KpiCard } from "@/shared/ui/kpi-card";
+import { Alert } from "@/shared/ui/alert";
+import { FiltrosMovimientos } from "@/modules/reportes/components/filtros-movimientos";
+import { MovimientosReporteTable } from "@/modules/reportes/components/movimientos-reporte-table";
 
 export const metadata: Metadata = { title: "Reporte de movimientos" };
 

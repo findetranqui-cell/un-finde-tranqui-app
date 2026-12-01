@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/ui/page-header";
-import { ProveedorForm } from "@/components/proveedores/proveedor-form";
+import { PageHeader } from "@/shared/ui/page-header";
+import { ProveedorForm } from "@/modules/proveedores/components/proveedor-form";
 
 export const metadata: Metadata = { title: "Nuevo proveedor" };
 
