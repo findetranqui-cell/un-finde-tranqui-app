@@ -5,9 +5,9 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getEntradas } from "@/lib/data";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteBackend, crearEntrada, validarEntrada } from "@/lib/entradas";
+import { getEntradas } from "@/modules/entradas/entradas.queries";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteBackend, crearEntrada, validarEntrada } from "@/modules/entradas/entradas.service";
 
 export async function GET(request: NextRequest) {
   const limiteTexto = request.nextUrl.searchParams.get("limite") ?? "25";

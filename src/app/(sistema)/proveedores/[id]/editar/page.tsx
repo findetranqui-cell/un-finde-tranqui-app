@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getProveedor } from "@/lib/proveedores";
-import { PageHeader } from "@/components/ui/page-header";
-import { ProveedorForm } from "@/components/proveedores/proveedor-form";
+import { getProveedor } from "@/modules/proveedores/proveedores.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { ProveedorForm } from "@/modules/proveedores/components/proveedor-form";
 
 export const metadata: Metadata = { title: "Editar proveedor" };
 

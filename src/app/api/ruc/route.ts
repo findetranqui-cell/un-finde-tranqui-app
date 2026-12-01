@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { rucEsValido, type DatosRuc } from "@/lib/ruc";
+import { rucEsValido, type DatosRuc } from "@/integrations/ruc";
 
 /**
  * GET /api/ruc?numero=20123456789

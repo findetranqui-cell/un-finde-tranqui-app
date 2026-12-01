@@ -5,8 +5,8 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteBackend, crearProveedor, getProveedoresTodos, validarProveedor } from "@/lib/proveedores";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteBackend, crearProveedor, getProveedoresTodos, validarProveedor } from "@/modules/proveedores/proveedores.service";
 
 export async function GET() {
   try {

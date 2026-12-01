@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { getCategorias, getProveedores, getUsuarioActual } from "@/lib/data";
-import { getProductoOpciones } from "@/lib/opciones";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { EntradaForm } from "@/components/entradas/entrada-form";
+import { getCategorias } from "@/modules/categorias/categorias.queries";
+import { getProveedores } from "@/modules/proveedores/proveedores.queries";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getProductoOpciones } from "@/modules/productos/productos.opciones";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { EntradaForm } from "@/modules/entradas/components/entrada-form";
 
 export const metadata: Metadata = { title: "Registrar compra" };
 

@@ -13,15 +13,15 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
 import {
   actualizarCategoria,
   cambiarEstadoCategoria,
   getCategoria,
   validarCategoriaUpdate,
   validarEstado,
-} from "@/lib/categorias";
+} from "@/modules/categorias/categorias.service";
 
 type Ctx = RouteContext<"/api/categorias/[id]">;
 

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { Plus, Sparkles } from "lucide-react";
-import { getEntradas } from "@/lib/data";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { EntradasTable } from "@/components/entradas/entradas-table";
+import { getEntradas } from "@/modules/entradas/entradas.queries";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { EntradasTable } from "@/modules/entradas/components/entradas-table";
 
 export const metadata: Metadata = { title: "Compras" };
 

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
-import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigurado } from "@/lib/supabase/config";
+import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigurado } from "@/db/supabase/config";
 
 /**
  * Se ejecuta antes de cada página:

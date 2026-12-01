@@ -13,9 +13,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   actualizarEstadoProducto,
   validarEstadoProducto,
-} from "@/lib/productos";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { supabaseConfigurado } from "@/lib/supabase/config";
+} from "@/modules/productos/productos.service";
+import { clienteSesionBackend } from "@/db/supabase/backend";
+import { supabaseConfigurado } from "@/db/supabase/config";
 
 function idValido(id: string) {
   const numero = Number(id);

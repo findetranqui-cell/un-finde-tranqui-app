@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { getProveedoresTodos } from "@/lib/proveedores";
-import { PageHeader } from "@/components/ui/page-header";
-import { ProveedoresTable } from "@/components/proveedores/proveedores-table";
-import { NuevoProveedorModal } from "@/components/proveedores/nuevo-proveedor-modal";
+import { getProveedoresTodos } from "@/modules/proveedores/proveedores.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { ProveedoresTable } from "@/modules/proveedores/components/proveedores-table";
+import { NuevoProveedorModal } from "@/modules/proveedores/components/nuevo-proveedor-modal";
 
 export const metadata: Metadata = { title: "Proveedores" };
 

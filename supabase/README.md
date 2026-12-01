@@ -139,7 +139,7 @@ autenticados con perfil `activo` y rol `administrador` pueden leer/escribir.
 
 4. Actualizar el helper `es_administrador()` si la semántica cambia.
 
-5. Añadir el valor al tipo TypeScript (`src/lib/types.ts`) y al mock (`src/lib/mock-data.ts`).
+5. Añadir el valor al tipo TypeScript (`src/modules/<módulo>/<módulo>.types.ts`) y al mock (`src/db/mock-data.ts`).
 
 ## RPC destacadas
 
@@ -276,12 +276,12 @@ de esquemas.
 - **`NOTIFY pgrst, 'reload schema'`** al final de las migraciones que crean
   funciones nuevas (PostgREST cachea el esquema hasta que se le notifica).
 - **Mensajes de error**: `RAISE EXCEPTION` con texto en español, apto para
-  mostrar al usuario tal cual (llega a HTTP 400 vía `errorBD` en `src/lib/*.ts`).
+  mostrar al usuario tal cual (llega a HTTP 400 vía `errorBD` en `src/modules/*/*.service.ts`).
 - **RPC con `auth.uid()` → endpoint con `clienteSesionBackend`.** Toda RPC
   `SECURITY DEFINER` que lea `auth.uid()` (por ejemplo `registrar_ajuste_especial`)
   **debe** invocarse desde un endpoint que use `clienteSesionBackend()`, no
   `clienteBackend()`. Con el admin client (service role) el JWT no viaja,
   `auth.uid()` llega `null` y la RPC rechaza incluso a un administrador válido.
   Es el bug que se corrigió en productos, categorías, proveedores, entradas y
-  ventas; la suite `tests/api-ajustes.test.ts` verifica explícitamente que este
+  ventas; la suite `tests/inventario/api-ajustes.test.ts` verifica explícitamente que este
   endpoint no reintroduce el problema.

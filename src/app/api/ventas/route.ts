@@ -6,10 +6,11 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { getUsuarioActual, getVentas } from "@/lib/data";
-import { crearVenta, obtenerCupoAnulacion, validarVenta } from "@/lib/ventas";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getVentas } from "@/modules/ventas/ventas.queries";
+import { crearVenta, obtenerCupoAnulacion, validarVenta } from "@/modules/ventas/ventas.service";
 
 function enteroPositivo(v: string | null, def: number) {
   if (v === null) return def;

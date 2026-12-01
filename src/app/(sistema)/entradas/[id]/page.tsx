@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
-import { getEntrada } from "@/lib/data";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { Card, CardHeader } from "@/components/ui/card";
-import { StatusPill } from "@/components/ui/status-pill";
-import { AnularEntradaButton } from "@/components/entradas/anular-entrada-button";
+import { getEntrada } from "@/modules/entradas/entradas.queries";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { Card, CardHeader } from "@/shared/ui/card";
+import { StatusPill } from "@/shared/ui/status-pill";
+import { AnularEntradaButton } from "@/modules/entradas/components/anular-entrada-button";
 
 export const metadata: Metadata = { title: "Detalle de compra" };
 

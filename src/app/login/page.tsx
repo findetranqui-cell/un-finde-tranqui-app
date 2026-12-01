@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Wine } from "lucide-react";
-import { LoginForm } from "@/components/auth/login-form";
+import { LoginForm } from "@/modules/auth/components/login-form";
 
 export const metadata: Metadata = { title: "Ingresar" };
 

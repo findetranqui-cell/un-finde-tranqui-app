@@ -14,8 +14,8 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteSesionBackend } from "@/db/supabase/backend";
 import {
   actualizarProveedor,
   cambiarEstadoProveedor,
@@ -23,7 +23,7 @@ import {
   getMotivoBajaProveedor,
   validarEstado,
   validarProveedor,
-} from "@/lib/proveedores";
+} from "@/modules/proveedores/proveedores.service";
 
 type Ctx = RouteContext<"/api/proveedores/[id]">;
 

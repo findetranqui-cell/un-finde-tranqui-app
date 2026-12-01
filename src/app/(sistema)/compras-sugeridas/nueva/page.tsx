@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { GeneradorCompraSugerida } from "@/components/compras-sugeridas/generador-compra-sugerida";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { GeneradorCompraSugerida } from "@/modules/compras-sugeridas/components/generador-compra-sugerida";
 
 export const metadata: Metadata = { title: "Generar compra sugerida" };
 

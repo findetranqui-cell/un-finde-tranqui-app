@@ -6,10 +6,10 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
-import { getCategorias } from "@/lib/data";
-import { supabaseConfigurado } from "@/lib/supabase/config";
-import { clienteBackend } from "@/lib/supabase/backend";
-import { crearCategoria, nombreDisponible, validarCategoria } from "@/lib/categorias";
+import { getCategorias } from "@/modules/categorias/categorias.queries";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { clienteBackend } from "@/db/supabase/backend";
+import { crearCategoria, nombreDisponible, validarCategoria } from "@/modules/categorias/categorias.service";
 
 export async function GET(request: NextRequest) {
   try {

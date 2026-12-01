@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { revisarTelefono } from "@/lib/contacto";
+import { revisarTelefono } from "@/integrations/contacto";
 
 /** Estados de línea que significan que el número no está en uso. */
 const LINEA_INACTIVA = ["disconnected", "inactive", "invalid", "unassigned", "not_in_service"];

@@ -4,12 +4,12 @@ import { Plus, ClipboardCheck } from "lucide-react";
 import {
   getInventarioUnificado,
   getMotivosDisponibles,
-} from "@/lib/inventario";
-import { getUsuarioActual } from "@/lib/data";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { InventarioTable } from "@/components/inventario/inventario-table";
+} from "@/modules/inventario/inventario.service";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/empty-state";
+import { InventarioTable } from "@/modules/inventario/components/inventario-table";
 
 export const metadata: Metadata = { title: "Inventario" };
 

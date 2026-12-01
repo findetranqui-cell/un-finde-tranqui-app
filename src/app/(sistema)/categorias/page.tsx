@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { getCategorias, getProductos } from "@/lib/data";
-import { PageHeader } from "@/components/ui/page-header";
-import { CategoriasTable } from "@/components/categorias/categorias-table";
-import { NuevaCategoriaModal } from "@/components/categorias/nueva-categoria-modal";
+import { getCategorias } from "@/modules/categorias/categorias.queries";
+import { getProductos } from "@/modules/productos/productos.queries";
+import { PageHeader } from "@/shared/ui/page-header";
+import { CategoriasTable } from "@/modules/categorias/components/categorias-table";
+import { NuevaCategoriaModal } from "@/modules/categorias/components/nueva-categoria-modal";
 
 export const metadata: Metadata = { title: "Categorías" };
 

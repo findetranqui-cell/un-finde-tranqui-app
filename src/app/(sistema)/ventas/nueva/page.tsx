@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { getUsuarioActual } from "@/lib/data";
-import { getProductoOpcionesVenta } from "@/lib/opciones";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { VentaForm } from "@/components/ventas/venta-form";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getProductoOpcionesVenta } from "@/modules/productos/productos.opciones";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { VentaForm } from "@/modules/ventas/components/venta-form";
 
 export const metadata: Metadata = { title: "Nueva venta" };
 

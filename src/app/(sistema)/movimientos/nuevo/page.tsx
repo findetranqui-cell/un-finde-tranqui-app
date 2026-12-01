@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
-import { getUsuarioActual } from "@/lib/data";
-import { getProductoOpciones } from "@/lib/opciones";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { MovimientoForm } from "@/components/inventario/movimiento-form";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getProductoOpciones } from "@/modules/productos/productos.opciones";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { MovimientoForm } from "@/modules/inventario/components/movimiento-form";
 
 export const metadata: Metadata = { title: "Registrar movimiento" };
 

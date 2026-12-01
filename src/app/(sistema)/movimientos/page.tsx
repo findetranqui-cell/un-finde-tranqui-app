@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { Boxes, CircleDollarSign, PackageSearch } from "lucide-react";
-import { getProductosActivos } from "@/lib/data";
-import { getKardexProducto } from "@/lib/kardex";
-import { formatNumber, formatSoles } from "@/lib/utils";
-import { PageHeader } from "@/components/ui/page-header";
-import { KpiCard } from "@/components/ui/kpi-card";
-import { Alert } from "@/components/ui/alert";
-import { KardexFiltros } from "@/components/kardex/kardex-filtros";
-import { KardexTable } from "@/components/kardex/kardex-table";
-import { KardexExportButton } from "@/components/kardex/kardex-export-button";
-import type { ProductoAjuste } from "@/components/inventario/producto-autocomplete";
+import { getProductosActivos } from "@/modules/productos/productos.queries";
+import { getKardexProducto } from "@/modules/kardex/kardex.service";
+import { formatNumber, formatSoles } from "@/shared/utils";
+import { PageHeader } from "@/shared/ui/page-header";
+import { KpiCard } from "@/shared/ui/kpi-card";
+import { Alert } from "@/shared/ui/alert";
+import { KardexFiltros } from "@/modules/kardex/components/kardex-filtros";
+import { KardexTable } from "@/modules/kardex/components/kardex-table";
+import { KardexExportButton } from "@/modules/kardex/components/kardex-export-button";
+import type { ProductoAjuste } from "@/modules/inventario/components/producto-autocomplete";
 
 export const metadata: Metadata = { title: "Kardex" };
 

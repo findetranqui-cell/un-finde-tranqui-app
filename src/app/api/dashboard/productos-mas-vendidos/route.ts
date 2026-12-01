@@ -11,8 +11,8 @@
  * usuario final y se devuelven tal cual.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { clienteSesionBackend } from "@/lib/supabase/backend";
-import { getProductosMasVendidos, validarDashboardQuery } from "@/lib/dashboard";
+import { clienteSesionBackend } from "@/db/supabase/backend";
+import { getProductosMasVendidos, validarDashboardQuery } from "@/modules/dashboard/dashboard.service";
 
 export async function GET(request: NextRequest) {
   const query = validarDashboardQuery(request.nextUrl.searchParams);

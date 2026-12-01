@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
-import { getUsuarioActual, getVentas } from "@/lib/data";
-import { obtenerCupoAnulacion } from "@/lib/ventas";
-import { PageHeader } from "@/components/ui/page-header";
-import { LinkButton } from "@/components/ui/button";
-import { VentasTable } from "@/components/ventas/ventas-table";
+import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { getVentas } from "@/modules/ventas/ventas.queries";
+import { obtenerCupoAnulacion } from "@/modules/ventas/ventas.service";
+import { PageHeader } from "@/shared/ui/page-header";
+import { LinkButton } from "@/shared/ui/button";
+import { VentasTable } from "@/modules/ventas/components/ventas-table";
 
 export const metadata: Metadata = { title: "Ventas" };
 
