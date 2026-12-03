@@ -8,6 +8,7 @@ import * as mock from "@/db/mock-data";
 import { supabaseConfigurado } from "@/db/supabase/config";
 import { createClient } from "@/db/supabase/server";
 import type { ProductoConCategoria } from "@/modules/productos/productos.types";
+
 type FilaProducto = Omit<ProductoConCategoria, "categoria" | "precio_venta"> & {
   precio_venta: number | string; // numeric llega como string desde PostgREST en algunos casos
   isc_pct?: number | string;
@@ -81,6 +82,7 @@ export interface ConsultaProductos {
   busqueda?: string;
   idCategoria?: number;
   estado?: "activo" | "inactivo";
+  incluirProveedores?: boolean;
 }
 
 export interface PaginaProductos {
@@ -98,6 +100,7 @@ export async function getProductosPaginados({
   busqueda,
   idCategoria,
   estado,
+  incluirProveedores = true,
 }: ConsultaProductos): Promise<PaginaProductos> {
   const termino = busqueda?.trim();
   const filtrar = (productos: ProductoConCategoria[]) =>
@@ -115,9 +118,12 @@ export async function getProductosPaginados({
 
   const supabase = await createClient();
   const patron = termino ? termino.replace(/[\\%_(),.]/g, "\\$&") : "";
+  const columnas = incluirProveedores ? COLUMNAS_PRODUCTO_LISTA : COLUMNAS_PRODUCTO;
+  const columnasBase = incluirProveedores ? COLUMNAS_PRODUCTO_LISTA_BASE : COLUMNAS_PRODUCTO_BASE;
+
   let consulta = supabase
     .from("producto")
-    .select(COLUMNAS_PRODUCTO_LISTA, { count: "exact" })
+    .select(columnas, { count: "exact" })
     .neq("estado", "fuera_de_uso");
   if (termino) {
     // Escapa caracteres que tienen significado en patrones PostgREST.
@@ -131,7 +137,7 @@ export async function getProductosPaginados({
   if (faltaColumnaIsc(res)) {
     let base = supabase
       .from("producto")
-      .select(COLUMNAS_PRODUCTO_LISTA_BASE, { count: "exact" })
+      .select(columnasBase, { count: "exact" })
       .neq("estado", "fuera_de_uso");
     if (termino) base = base.or(`nombre.ilike.%${patron}%,marca.ilike.%${patron}%`);
     if (idCategoria) base = base.eq("id_categoria", idCategoria);
@@ -142,9 +148,12 @@ export async function getProductosPaginados({
     return { data: filas, total: fallback.count ?? 0 };
   }
   return {
-    data: check<FilaProducto[]>(res, "producto").map((p) => normalizarProducto(p)),
+    data: check<FilaProducto[]>(res as unknown as Respuesta<FilaProducto[]>, "producto").map((p) =>
+      normalizarProducto(p),
+    ),
     total: res.count ?? 0,
   };
+
 }
 
 export async function getProductosActivos(): Promise<ProductoConCategoria[]> {

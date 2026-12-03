@@ -1,17 +1,16 @@
-/**
- * UT-74 / UT-75 / UT-76: endpoint de categorías.
- *   GET  /api/categorias                → todas las categorías
- *   GET  /api/categorias?estado=activo  → solo las activas
- *   POST /api/categorias                → registra una categoría nueva
- */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getCategorias } from "@/modules/categorias/categorias.queries";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import { crearCategoria, nombreDisponible, validarCategoria } from "@/modules/categorias/categorias.service";
 
 export async function GET(request: NextRequest) {
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("productos:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   try {
     const soloActivas = request.nextUrl.searchParams.get("estado") === "activo";
     const categorias = await getCategorias();
@@ -24,7 +23,6 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  // 1) El cuerpo debe ser JSON parseable.
   let body: unknown;
   try {
     body = await request.json();
@@ -32,7 +30,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "El cuerpo debe ser JSON" }, { status: 400 });
   }
 
-  // 2) Validación con el mismo schema del formulario (UT-75).
   const validado = validarCategoria(body);
   if (!validado.ok) {
     return NextResponse.json(
@@ -41,7 +38,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Modo datos de prueba: sin Supabase solo se valida.
   if (!supabaseConfigurado) {
     return NextResponse.json(
       { data: null, mensaje: "Categoría registrada (modo prueba, no se guardó)" },
@@ -49,14 +45,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 3) La petición debe venir de una sesión válida.
-  const cliente = await clienteBackend();
-  if (!cliente.ok) {
-    return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("categorias:gestionar");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
-  // 4) Regla de negocio: nombre único sin distinguir mayúsculas ni espacios.
-  const disponible = await nombreDisponible(cliente.data, validado.data.nombre);
+  const disponible = await nombreDisponible(auth.data.supabase, validado.data.nombre);
   if (!disponible.ok) {
     return NextResponse.json({ error: disponible.error }, { status: disponible.status });
   }
@@ -67,8 +61,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 5) Inserción y respuesta consistente con el resto de la API.
-  const res = await crearCategoria(cliente.data, validado.data);
+  const res = await crearCategoria(auth.data.supabase, validado.data);
   if (!res.ok) {
     return NextResponse.json({ error: res.error }, { status: res.status });
   }

@@ -7,9 +7,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getEntradas } from "@/modules/entradas/entradas.queries";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteBackend, crearEntrada, validarEntrada } from "@/modules/entradas/entradas.service";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
+import { crearEntrada, validarEntrada } from "@/modules/entradas/entradas.service";
 
 export async function GET(request: NextRequest) {
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("compras:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   const limiteTexto = request.nextUrl.searchParams.get("limite") ?? "25";
   const limite = Number(limiteTexto);
   if (!Number.isInteger(limite) || limite < 1 || limite > 100) {
@@ -38,10 +44,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ data: null, mensaje: "Compra validada (modo prueba, no se guardó)" }, { status: 201 });
   }
 
-  const cliente = await clienteBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("compras:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const resultado = await crearEntrada(cliente.data, validado.data);
+  const resultado = await crearEntrada(auth.data.supabase, validado.data);
   if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
 
   revalidatePath("/entradas");

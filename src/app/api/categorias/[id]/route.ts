@@ -14,7 +14,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import {
   actualizarCategoria,
   cambiarEstadoCategoria,
@@ -46,6 +46,10 @@ function revalidar() {
 export async function GET(_req: NextRequest, ctx: Ctx) {
   const id = idValido((await ctx.params).id);
   if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("categorias:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const categoria = await getCategoria(id);
     if (!categoria) return NextResponse.json({ error: "La categoría no existe" }, { status: 404 });
@@ -71,10 +75,9 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Categoría actualizada (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-
-  const res = await actualizarCategoria(cliente.data, id, validado.data);
+  const auth = await requerirPermiso("categorias:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const res = await actualizarCategoria(auth.data.supabase, id, validado.data);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidar();
@@ -95,12 +98,10 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Estado cambiado (modo prueba, no se guardó)" });
   }
 
-  // FIX: clienteSesionBackend() — la RPC cambiar_estado_categoria necesita auth.uid().
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-
+  const auth = await requerirPermiso("categorias:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const res = await cambiarEstadoCategoria(
-    cliente.data,
+    auth.data.supabase,
     id,
     validado.data.estado,
     validado.data.motivo,

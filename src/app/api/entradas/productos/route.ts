@@ -7,7 +7,8 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { productoEntradaSchema } from "@/modules/productos/productos.schema";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteBackend, crearProducto } from "@/modules/productos/productos.service";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
+import { crearProducto } from "@/modules/productos/productos.service";
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -32,10 +33,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Supabase no está configurado (.env.local)" }, { status: 503 });
   }
 
-  const cliente = await clienteBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("compras:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const resultado = await crearProducto(cliente.data, validado.data);
+  const resultado = await crearProducto(auth.data.supabase, validado.data);
   if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
 
   revalidatePath("/productos");

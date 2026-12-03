@@ -15,7 +15,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import {
   actualizarProveedor,
   cambiarEstadoProveedor,
@@ -48,6 +48,10 @@ function revalidar() {
 export async function GET(_req: NextRequest, ctx: Ctx) {
   const id = idValido((await ctx.params).id);
   if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("proveedores:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const proveedor = await getProveedor(id);
     if (!proveedor) return NextResponse.json({ error: "El proveedor no existe" }, { status: 404 });
@@ -79,10 +83,9 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Proveedor actualizado (modo prueba, no se guardó)" });
   }
 
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-
-  const res = await actualizarProveedor(cliente.data, id, validado.data);
+  const auth = await requerirPermiso("proveedores:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const res = await actualizarProveedor(auth.data.supabase, id, validado.data);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidar();
@@ -103,13 +106,11 @@ export async function PATCH(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Estado cambiado (modo prueba, no se guardó)" });
   }
 
-  // FIX: clienteSesionBackend() — la RPC cambiar_estado_proveedor necesita auth.uid().
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-
+  const auth = await requerirPermiso("proveedores:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const res = validado.data.motivo
-    ? await cambiarEstadoProveedor(cliente.data, id, validado.data.estado, validado.data.motivo)
-    : await cambiarEstadoProveedor(cliente.data, id, validado.data.estado);
+    ? await cambiarEstadoProveedor(auth.data.supabase, id, validado.data.estado, validado.data.motivo)
+    : await cambiarEstadoProveedor(auth.data.supabase, id, validado.data.estado);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidar();

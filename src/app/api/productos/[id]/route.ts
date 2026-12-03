@@ -1,25 +1,9 @@
-/**
- * UT-54 / UT-16 / UT-27:
- *   GET /api/productos/:id → un producto con sus proveedores
- *   PUT /api/productos/:id → modifica un producto y sus asociaciones de proveedores
- *
- * El PUT va por la RPC `actualizar_producto_con_proveedores`
- * (SECURITY DEFINER, transaccional) que aplica el diff, valida el estado
- * del proveedor y las compras registradas, y audita cada cambio. Por eso
- * este endpoint usa `clienteSesionBackend()` en lugar de `clienteBackend()`:
- * el admin client (service role) no envía JWT y `auth.uid()` dentro de la
- * RPC quedaría en null. Es el mismo patrón que ya usan `entradas.ts` y
- * `ventas.ts` para las RPCs que identifican al responsable.
- *
- * El GET no necesita sesión obligatoria: `getProducto()` lee vía RLS con
- * la cookie del usuario, y si no hay sesión la RLS simplemente no devuelve
- * filas (la página ya redirige en `proxy.ts`).
- */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getProducto } from "@/modules/productos/productos.queries";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
+import { tienePermiso } from "@/modules/auth/permisos";
 import {
   actualizarProducto,
   eliminarProductoLogicamente,
@@ -36,16 +20,30 @@ function idValido(id: string) {
 export async function GET(_req: NextRequest, ctx: RouteContext<"/api/productos/[id]">) {
   const id = idValido((await ctx.params).id);
   if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
+
+  let puedeVerProveedores = true;
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("productos:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    puedeVerProveedores = tienePermiso(auth.data.usuario.rol, "proveedores:ver");
+  }
+
   try {
     const producto = await getProducto(id);
     if (!producto) return NextResponse.json({ error: "El producto no existe" }, { status: 404 });
     let motivoBaja: string | null = null;
-    try {
-      motivoBaja = await getMotivoBajaProducto(id);
-    } catch {
-      // La consulta del historial no debe impedir consultar o editar el producto.
+    if (puedeVerProveedores) {
+      try {
+        motivoBaja = await getMotivoBajaProducto(id);
+      } catch {
+        // La consulta del historial no debe impedir consultar o editar el producto.
+      }
     }
-    return NextResponse.json({ data: { ...producto, motivo_baja: motivoBaja } });
+    return NextResponse.json({
+      data: puedeVerProveedores
+        ? { ...producto, motivo_baja: motivoBaja }
+        : { ...producto, proveedor: "—", proveedores: [], motivo_baja: null },
+    });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
@@ -67,15 +65,14 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/producto
     return NextResponse.json({ error: validado.error, detalles: validado.detalles }, { status: validado.status });
   }
 
-  // Modo datos de prueba: sin Supabase solo se valida
   if (!supabaseConfigurado) {
     return NextResponse.json({ data: null, mensaje: "Producto actualizado (modo prueba, no se guardó)" }, { status: 200 });
   }
 
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("productos:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const res = await actualizarProducto(cliente.data, id, validado.data);
+  const res = await actualizarProducto(auth.data.supabase, id, validado.data);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidatePath("/productos");
@@ -83,10 +80,6 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/producto
   return NextResponse.json({ data: res.data, mensaje: "Producto actualizado correctamente" });
 }
 
-/**
- * UT-357: DELETE representa una eliminación lógica. La fila se conserva con
- * estado `fuera_de_uso` para no romper compras, ventas ni auditoría.
- */
 export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/productos/[id]">) {
   const id = idValido((await ctx.params).id);
   if (!id) return NextResponse.json({ error: "ID inválido" }, { status: 400 });
@@ -113,11 +106,11 @@ export async function DELETE(request: NextRequest, ctx: RouteContext<"/api/produ
     });
   }
 
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("productos:limpiar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const resultado = await eliminarProductoLogicamente(
-    cliente.data,
+    auth.data.supabase,
     id,
     validado.data.motivo,
   );

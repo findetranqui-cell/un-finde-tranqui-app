@@ -111,6 +111,13 @@ function errorBD(e: { message: string; code?: string }): Resultado<never> {
       error: "No se puede eliminar: el proveedor tiene productos o precios asociados",
     };
   }
+  if (e.code === "P0001") {
+    return {
+      ok: false,
+      status: e.message.toLowerCase().includes("no tienes permiso") ? 403 : 400,
+      error: e.message,
+    };
+  }
   if (e.code === "42501" || e.message.includes("row-level security")) {
     return { ok: false, status: 403, error: "No tienes permiso para esta operación (RLS)" };
   }

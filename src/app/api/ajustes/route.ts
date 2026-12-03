@@ -8,11 +8,10 @@
  * Flujo:
  *   1) Valida el body con el schema compartido (Zod).
  *   2) Modo datos de prueba: sin Supabase solo se valida (201).
- *   3) Exige sesión y usa `clienteSesionBackend()` porque la RPC
- *      `registrar_ajuste_especial` es SECURITY DEFINER y lee `auth.uid()`
- *      al inicio. Es el mismo patrón que /api/entradas y /api/ventas; con
- *      `clienteBackend()` (admin client) el `auth.uid()` llegaría null y la
- *      RPC respondería "Solo un administrador activo…".
+ *   3) Exige sesión con permiso `inventario:gestionar` y usa `requerirPermiso()`
+ *      porque la RPC `registrar_ajuste_especial` es SECURITY DEFINER y lee
+ *      `auth.uid()` al inicio. Con el admin client el `auth.uid()` llegaría
+ *      null y la RPC respondería "Solo un administrador activo…".
  *   4) Captura x-forwarded-for y x-estacion (CA 11).
  *   5) Llama a la RPC transaccional.
  *   6) Revalida las rutas afectadas y devuelve el resumen del documento.
@@ -28,7 +27,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import {
   crearAjusteEspecial,
   validarAjusteEspecial,
@@ -66,14 +65,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // 4) La petición debe venir de una sesión válida. La RPC necesita el JWT
-  //    para resolver auth.uid(). `clienteBackend()` devolvería el admin
-  //    client (service role) y la RPC respondería "Solo un administrador…".
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) {
+  // 4) La petición debe venir de una sesión válida con permiso de gestión de inventario.
+  //    La RPC necesita el JWT para resolver auth.uid().
+  const auth = await requerirPermiso("inventario:gestionar");
+  if (!auth.ok) {
     return NextResponse.json(
-      { error: cliente.error },
-      { status: cliente.status },
+      { error: auth.error },
+      { status: auth.status },
     );
   }
 
@@ -83,7 +81,7 @@ export async function POST(request: NextRequest) {
   const estacion = request.headers.get("x-estacion") ?? "POS-CAJA-01";
 
   // 6) RPC transaccional (cabecera + líneas + Kardex + auditoría)
-  const res = await crearAjusteEspecial(cliente.data, validado.data, {
+  const res = await crearAjusteEspecial(auth.data.supabase, validado.data, {
     ip,
     estacion,
   });

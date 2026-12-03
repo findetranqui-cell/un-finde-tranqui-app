@@ -5,8 +5,8 @@
  * (El registro/edición de productos va por la API: src/app/api/productos.)
  *
  * Cada acción: 1) valida con el mismo schema de Zod del formulario,
- * 2) verifica la sesión, 3) ejecuta la operación en Supabase,
- * 4) revalida las rutas afectadas.
+ * 2) verifica la sesión y permiso `inventario:gestionar`,
+ * 3) ejecuta la operación en Supabase, 4) revalida las rutas afectadas.
  *
  * Los movimientos, mermas y ajustes llaman a funciones RPC de PostgreSQL
  * (supabase/rpc_inventario.sql) para que el registro y la actualización del
@@ -21,6 +21,7 @@ import { ajusteSchema, movimientoSchema } from "@/modules/inventario/inventario.
 import { mermaSchema } from "@/modules/mermas/mermas.schema";
 import { supabaseConfigurado } from "@/db/supabase/config";
 import { createClient } from "@/db/supabase/server";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 
 export type ActionResult = { ok: true; mensaje: string } | { ok: false; error: string };
 
@@ -39,11 +40,18 @@ function errorBD(e: { message: string; code?: string }): { ok: false; error: str
   return { ok: false, error: e.message };
 }
 
-async function clienteAutenticado() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  if (!data?.claims) return null;
-  return supabase;
+async function verificarPermisoInventario() {
+  const auth = await requerirPermiso("inventario:gestionar");
+  if (!auth.ok) {
+    return {
+      ok: false as const,
+      error:
+        auth.status === 401
+          ? "Tu sesión expiró. Vuelve a ingresar."
+          : auth.error,
+    };
+  }
+  return { ok: true as const, supabase: auth.data.supabase };
 }
 
 function revalidarInventario(...extra: string[]) {
@@ -58,9 +66,9 @@ export async function registrarMovimiento(input: unknown): Promise<ActionResult>
   const v = parsed.data;
 
   if (supabaseConfigurado) {
-    const supabase = await clienteAutenticado();
-    if (!supabase) return { ok: false, error: "Tu sesión expiró. Vuelve a ingresar." };
-    const { error } = await supabase.rpc("registrar_movimiento", {
+    const auth = await verificarPermisoInventario();
+    if (!auth.ok) return auth;
+    const { error } = await auth.supabase.rpc("registrar_movimiento", {
       p_id_producto: v.id_producto,
       p_tipo: v.tipo,
       p_cantidad: v.cantidad,
@@ -109,9 +117,9 @@ export async function registrarMerma(
     };
   }
 
-  const supabase = await clienteAutenticado();
-  if (!supabase) return { ok: false, error: "Tu sesión expiró. Vuelve a ingresar." };
-  const { data, error } = await supabase.rpc("registrar_documento_merma", {
+  const auth = await verificarPermisoInventario();
+  if (!auth.ok) return auth;
+  const { data, error } = await auth.supabase.rpc("registrar_documento_merma", {
     p_items: v.items,
     p_observaciones: v.observaciones || null,
     p_ip: await ipCliente(),
@@ -133,9 +141,9 @@ export async function registrarAjuste(input: unknown): Promise<ActionResult> {
   const v = parsed.data;
 
   if (supabaseConfigurado) {
-    const supabase = await clienteAutenticado();
-    if (!supabase) return { ok: false, error: "Tu sesión expiró. Vuelve a ingresar." };
-    const { error } = await supabase.rpc("registrar_ajuste", {
+    const auth = await verificarPermisoInventario();
+    if (!auth.ok) return auth;
+    const { error } = await auth.supabase.rpc("registrar_ajuste", {
       p_id_producto: v.id_producto,
       p_stock_fisico: v.stock_fisico,
       p_fecha: new Date(v.fecha).toISOString(),

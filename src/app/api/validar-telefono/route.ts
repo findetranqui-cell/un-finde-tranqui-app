@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { revisarTelefono } from "@/integrations/contacto";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 
 /** Estados de línea que significan que el número no está en uso. */
 const LINEA_INACTIVA = ["disconnected", "inactive", "invalid", "unassigned", "not_in_service"];
@@ -11,6 +13,11 @@ const LINEA_INACTIVA = ["disconnected", "inactive", "invalid", "unassigned", "no
  *    Solo se bloquea cuando Abstract lo dice claramente; si no responde, se acepta.
  */
 export async function GET(request: Request) {
+    if (supabaseConfigurado) {
+        const auth = await requerirPermiso("proveedores:gestionar");
+        if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const telefono = (new URL(request.url).searchParams.get("telefono") ?? "").trim();
 
     const errorLocal = revisarTelefono(telefono);

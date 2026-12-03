@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirAlgunPermiso, requerirPermiso } from "@/modules/auth/auth.guard";
 import {
   candidatosDePrueba,
   depurarCandidatoDePrueba,
@@ -31,9 +31,15 @@ export async function GET(request: NextRequest) {
   const tipoParam = request.nextUrl.searchParams.get("tipo");
   if (tipoParam && !esTipo(tipoParam)) return NextResponse.json({ error: "Tipo de registro inválido" }, { status: 400 });
   if (!supabaseConfigurado) return NextResponse.json({ data: [] });
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-  const resultado = await getCandidatosLimpieza(cliente.data, tipoParam as TipoRegistroLimpieza | undefined);
+
+  const permiso = tipoParam === "producto"
+    ? await requerirPermiso("productos:limpiar")
+    : tipoParam === "proveedor"
+      ? await requerirPermiso("proveedores:limpiar")
+      : await requerirAlgunPermiso(["productos:limpiar", "proveedores:limpiar"]);
+  if (!permiso.ok) return NextResponse.json({ error: permiso.error }, { status: permiso.status });
+
+  const resultado = await getCandidatosLimpieza(permiso.data.supabase, tipoParam as TipoRegistroLimpieza | undefined);
   if (!resultado.ok) {
     if (process.env.NODE_ENV !== "production" && migracionPendiente(resultado.error)) {
       return NextResponse.json({ data: candidatosDePrueba(tipoParam as TipoRegistroLimpieza | undefined), meses: 2, modoPrueba: true });
@@ -51,15 +57,18 @@ export async function POST(request: NextRequest) {
   const valores = Array.isArray(input.ids_registro) ? input.ids_registro : [input.id_registro];
   const ids = valores.map(idValido).filter((id): id is number => id !== null);
   if (ids.length === 0 || ids.length !== valores.length) return NextResponse.json({ error: "Selecciona al menos un registro válido" }, { status: 400 });
-  // El motivo es técnico y uniforme: el usuario ya confirmó explícitamente
-  // la eliminación desde el panel general.
+
   const motivo = "Depuración de registros antiguos";
   if (!supabaseConfigurado) return NextResponse.json({ cantidad: ids.length, mensaje: `${ids.length} registros eliminados (modo prueba)` });
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+
+  const auth = await requerirPermiso(
+    input.tipo === "producto" ? "productos:limpiar" : "proveedores:limpiar",
+  );
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
   let cantidad = 0;
   for (const id of ids) {
-    const resultado = await depurarRegistro(cliente.data, input.tipo, id, motivo);
+    const resultado = await depurarRegistro(auth.data.supabase, input.tipo, id, motivo);
     if (!resultado.ok) {
       if (process.env.NODE_ENV !== "production" && migracionPendiente(resultado.error) && depurarCandidatoDePrueba(input.tipo, id)) {
         cantidad += 1;

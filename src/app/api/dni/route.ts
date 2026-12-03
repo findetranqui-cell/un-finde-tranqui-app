@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 
 /**
  * GET /api/dni?numero=12345678
@@ -6,6 +8,11 @@ import { NextResponse } from "next/server";
  * así el token nunca llega al navegador.
  */
 export async function GET(request: Request) {
+    if (supabaseConfigurado) {
+        const auth = await requerirPermiso("ventas:crear");
+        if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const numero = new URL(request.url).searchParams.get("numero")?.trim() ?? "";
 
     if (!/^\d{8}$/.test(numero)) {

@@ -1,20 +1,10 @@
-/**
- * UT-248: baja/reactivación de un producto con motivo obligatorio al darlo de baja.
- * PATCH /api/productos/:id/estado con { estado: "activo" | "inactivo", motivo?: string }
- *
- * Fix de cliente Supabase: la RPC `cambiar_estado_producto` es SECURITY DEFINER
- * y valida `auth.uid()` internamente. Se debe usar `clienteSesionBackend()` para
- * conservar el JWT del usuario. Con `clienteBackend()` (que puede devolver el
- * admin client si hay `SUPABASE_SERVICE_ROLE_KEY`) el `auth.uid()` llega null
- * y la RPC responde "Solo un administrador activo…" aunque el usuario sí lo sea.
- */
 import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import {
   actualizarEstadoProducto,
   validarEstadoProducto,
 } from "@/modules/productos/productos.service";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import { supabaseConfigurado } from "@/db/supabase/config";
 
 function idValido(id: string) {
@@ -45,13 +35,12 @@ export async function PATCH(
     return NextResponse.json({ data: { id_producto: id, ...validado.data }, mensaje: "Estado actualizado (modo prueba, no se guardó)" });
   }
 
-  // FIX: clienteSesionBackend() en lugar de clienteBackend() — la RPC necesita auth.uid().
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("productos:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const resultado = validado.data.motivo
-    ? await actualizarEstadoProducto(cliente.data, id, validado.data.estado, validado.data.motivo)
-    : await actualizarEstadoProducto(cliente.data, id, validado.data.estado);
+    ? await actualizarEstadoProducto(auth.data.supabase, id, validado.data.estado, validado.data.motivo)
+    : await actualizarEstadoProducto(auth.data.supabase, id, validado.data.estado);
   if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
 
   revalidatePath("/productos");
