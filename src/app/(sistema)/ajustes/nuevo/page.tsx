@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeft } from "lucide-react";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
 import { getProductoOpciones } from "@/modules/productos/productos.opciones";
 import { getCostosPromedio } from "@/modules/inventario/ajustes.service";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -27,9 +27,9 @@ export const metadata: Metadata = { title: "Nuevo ajuste especial" };
  * disponible en `AjusteForm` hasta la limpieza posterior (Fase 11).
  */
 export default async function Page() {
-  const [productos, usuario] = await Promise.all([
-    getProductoOpciones(),
-    getUsuarioActual(),
+  const usuario = await requerirAccesoPagina("inventario:gestionar");
+  const [productos] = await Promise.all([
+    getProductoOpciones()
   ]);
 
   // Costo promedio por producto (CA 1 del HU).

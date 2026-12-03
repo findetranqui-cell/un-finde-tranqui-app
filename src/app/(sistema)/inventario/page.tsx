@@ -1,11 +1,11 @@
 // src/app/(sistema)/inventario/page.tsx
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { Plus, ClipboardCheck } from "lucide-react";
 import {
   getInventarioUnificado,
   getMotivosDisponibles,
 } from "@/modules/inventario/inventario.service";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
 import { PageHeader } from "@/shared/ui/page-header";
 import { LinkButton } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/empty-state";
@@ -36,9 +36,9 @@ export const metadata: Metadata = { title: "Inventario" };
  *     en la cabecera (D11, UT-43).
  */
 export default async function InventarioPage() {
-  const [filas, usuario] = await Promise.all([
-    getInventarioUnificado(),
-    getUsuarioActual(),
+  const usuario = await requerirAccesoPagina("inventario:gestionar");
+  const [filas] = await Promise.all([
+    getInventarioUnificado()  
   ]);
 
   const motivosDisponibles = getMotivosDisponibles(filas);

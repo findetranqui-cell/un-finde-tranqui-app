@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 
 /**
  * UT-247 · Punto de entrada del módulo de compras sugeridas.
@@ -14,6 +15,7 @@ import { redirect } from "next/navigation";
 export default async function Page({
   searchParams,
 }: PageProps<"/compras-sugeridas">) {
+  await requerirAccesoPagina("compras:ver");
   const sp = await searchParams;
   const qs = new URLSearchParams();
   if (typeof sp.desde === "string") qs.set("desde", sp.desde);

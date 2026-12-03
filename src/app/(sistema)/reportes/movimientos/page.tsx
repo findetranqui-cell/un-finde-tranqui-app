@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeft, ArrowDownToLine, ArrowUpFromLine, Boxes, ListOrdered } from "lucide-react";
 import { getProductos } from "@/modules/productos/productos.queries";
 import { getReporteMovimientos, hayFiltros, leerFiltros, MAX_FILAS_REPORTE } from "@/modules/reportes/reportes.service";
@@ -17,6 +18,7 @@ const fmtDia = (d: string) => d.split("-").reverse().join("/");
 
 /** HU: reporte de movimientos de inventario (trazabilidad de entradas y salidas). */
 export default async function ReporteMovimientosPage({ searchParams }: PageProps<"/reportes/movimientos">) {
+  await requerirAccesoPagina("reportes:ver");
   const { filtros, error } = leerFiltros(await searchParams);
   const [productos, reporte] = await Promise.all([
     getProductos(),

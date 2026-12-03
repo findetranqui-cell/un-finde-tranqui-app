@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { getCategorias } from "@/modules/categorias/categorias.queries";
 import { getProductos } from "@/modules/productos/productos.queries";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -9,6 +10,7 @@ export const metadata: Metadata = { title: "Categorías" };
 
 // UT-10: Consultar categorías
 export default async function CategoriasPage() {
+  await requerirAccesoPagina("categorias:gestionar");
   const [categorias, productos] = await Promise.all([getCategorias(), getProductos()]);
 
   const conteo = new Map<number, number>();

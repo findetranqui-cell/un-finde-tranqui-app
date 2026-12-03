@@ -2,20 +2,27 @@ import type { Metadata } from "next";
 import { getCategorias } from "@/modules/categorias/categorias.queries";
 import { getProductosPaginados } from "@/modules/productos/productos.queries";
 import { getProveedoresTodos } from "@/modules/proveedores/proveedores.service";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
+import { tienePermiso } from "@/modules/auth/permisos";
 import { PageHeader } from "@/shared/ui/page-header";
 import { ProductosTable } from "@/modules/productos/components/productos-table";
 
 export const metadata: Metadata = { title: "Productos" };
 
-// UT-15: Consultar información de productos
-// UT-27: se cargan TODOS los proveedores (activos e inactivos) para que la
-//        tabla de asociaciones del modal pueda mostrar los inactivos ya
-//        asociados como opción deshabilitada (decisión 4b del plan).
 export default async function ProductosPage() {
+  const usuario = await requerirAccesoPagina("productos:ver");
+  const puedeGestionar = tienePermiso(usuario.rol, "productos:gestionar");
+  const puedeLimpiar = tienePermiso(usuario.rol, "productos:limpiar");
+  const puedeVerProveedores = tienePermiso(usuario.rol, "proveedores:ver");
+
   const [resultado, categorias, proveedores] = await Promise.all([
-    getProductosPaginados({ pagina: 1, limite: 8 }),
+    getProductosPaginados({
+      pagina: 1,
+      limite: 8,
+      incluirProveedores: puedeVerProveedores,
+    }),
     getCategorias(),
-    getProveedoresTodos(),
+    puedeVerProveedores ? getProveedoresTodos() : Promise.resolve([]),
   ]);
   const categoriasActivas = categorias.filter((c) => c.estado === "activo");
 
@@ -30,6 +37,9 @@ export default async function ProductosPage() {
         totalInicial={resultado.total}
         categorias={categorias}
         proveedores={proveedores}
+        puedeGestionar={puedeGestionar}
+        puedeLimpiar={puedeLimpiar}
+        mostrarProveedor={puedeVerProveedores}
       />
     </>
   );

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeft } from "lucide-react";
 import { getCategorias } from "@/modules/categorias/categorias.queries";
 import { getProveedores } from "@/modules/proveedores/proveedores.queries";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
 import { getProductoOpciones } from "@/modules/productos/productos.opciones";
 import { PageHeader } from "@/shared/ui/page-header";
 import { LinkButton } from "@/shared/ui/button";
@@ -40,6 +40,7 @@ function comprasIniciales(value: string | string[] | undefined): CompraInicialIt
 }
 
 export default async function NuevaEntradaPage({ searchParams }: Props) {
+  const usuario = await requerirAccesoPagina("compras:gestionar");
   const params = (await searchParams) ?? {};
   const itemsIniciales = comprasIniciales(params.item);
   const idProducto = numeroPositivo(params.producto, true);
@@ -51,11 +52,10 @@ export default async function NuevaEntradaPage({ searchParams }: Props) {
     : idProducto
       ? { idProducto, idProveedor, cantidad, precioCompra }
       : undefined;
-  const [categorias, proveedores, productos, usuario] = await Promise.all([
+  const [categorias, proveedores, productos] = await Promise.all([
     getCategorias(),
     getProveedores(),
-    getProductoOpciones(),
-    getUsuarioActual(),
+    getProductoOpciones()
   ]);
   return (
     <>

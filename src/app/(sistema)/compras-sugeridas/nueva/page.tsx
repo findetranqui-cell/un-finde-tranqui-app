@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/shared/ui/page-header";
 import { LinkButton } from "@/shared/ui/button";
@@ -29,6 +30,7 @@ const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
  * generador ya con un rango concreto (por ejemplo desde el dashboard).
  */
 export default async function Page({ searchParams }: PageProps<"/compras-sugeridas/nueva">) {
+  await requerirAccesoPagina("compras:gestionar");
   const sp = await searchParams;
   const desdeRaw = typeof sp.desde === "string" ? sp.desde : "";
   const hastaRaw = typeof sp.hasta === "string" ? sp.hasta : "";

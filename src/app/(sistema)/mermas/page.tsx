@@ -1,5 +1,6 @@
 // src/app/(sistema)/mermas/page.tsx
 import { redirect } from "next/navigation";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 
 /**
  * Unificación de Mermas y Ajustes → módulo "Inventario" (D3).
@@ -11,6 +12,7 @@ import { redirect } from "next/navigation";
  * Las rutas `/mermas/nuevo` y `/mermas/[id]` NO se tocan: la creación y
  * el detalle de merma siguen viviendo en su módulo original (D4).
  */
-export default function MermasRedirect() {
+export default async function MermasRedirect() {
+  requerirAccesoPagina("inventario:gestionar");
   redirect("/inventario?tipo=merma");
 }

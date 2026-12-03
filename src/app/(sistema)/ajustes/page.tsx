@@ -1,5 +1,6 @@
 // src/app/(sistema)/ajustes/page.tsx
 import { redirect } from "next/navigation";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 
 /**
  * Unificación de Mermas y Ajustes → módulo "Inventario" (D3).
@@ -11,6 +12,7 @@ import { redirect } from "next/navigation";
  * Las rutas `/ajustes/nuevo` NO se tocan: la creación de ajuste sigue
  * viviendo en su módulo original (D4).
  */
-export default function AjustesRedirect() {
+export default async function AjustesRedirect() {
+  requerirAccesoPagina("inventario:gestionar");
   redirect("/inventario?tipo=ajuste");
 }

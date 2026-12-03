@@ -15,7 +15,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { getResumenDashboard } from "@/modules/dashboard/dashboard.queries";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { getPanelDueno, type FormaPago } from "@/modules/dashboard/panel";
 import { cn, formatNumber, formatSoles } from "@/shared/utils";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -78,9 +78,10 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ dias?: string }>;
 }) {
+  const usuario = await requerirAccesoPagina("dashboard:ver");
   const { dias: diasParam } = await searchParams;
   const dias = RANGOS.find((r) => String(r) === diasParam) ?? 14;
-  const [panel, usuario, resumen] = await Promise.all([getPanelDueno(dias), getUsuarioActual(), getResumenDashboard()]);
+  const [panel, resumen] = await Promise.all([getPanelDueno(dias), getResumenDashboard()]);
   const { mes, inventario } = panel;
   const totalFormas = panel.porFormaPago.reduce((acc, f) => acc + f.total, 0);
   const ventasRango = panel.serie.reduce((acc, p) => acc + p.ventas, 0);
