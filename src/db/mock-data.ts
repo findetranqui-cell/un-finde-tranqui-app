@@ -16,7 +16,21 @@ export const usuarios: Usuario[] = [
     id_usuario: "00000000-0000-0000-0000-000000000002",
     nombre: "Augusto Condorchua",
     email: "augusto@unfindetranqui.pe",
-    rol: "inventariado",
+    rol: "almacenero",
+    estado: "activo",
+  },
+  {
+    id_usuario: "00000000-0000-0000-0000-000000000003",
+    nombre: "Administrador General",
+    email: "admingeneral@unfindetranqui.pe",
+    rol: "administrador_general",
+    estado: "activo",
+  },
+  {
+    id_usuario: "00000000-0000-0000-0000-000000000004",
+    nombre: "Vendedor Caja",
+    email: "vendedor@unfindetranqui.pe",
+    rol: "vendedor",
     estado: "activo",
   },
 ];
