@@ -25,11 +25,17 @@ export function ProductosTable({
   totalInicial,
   categorias,
   proveedores,
+  puedeGestionar = true,
+  puedeLimpiar = true,
+  mostrarProveedor = true,
 }: {
   productos: ProductoConCategoria[];
   totalInicial: number;
   categorias: Categoria[];
   proveedores: Proveedor[];
+  puedeGestionar?: boolean;
+  puedeLimpiar?: boolean;
+  mostrarProveedor?: boolean;
 }) {
   const [productosPagina, setProductosPagina] = useState(productos);
   const [total, setTotal] = useState(totalInicial);
@@ -42,7 +48,6 @@ export function ProductosTable({
   const [cargando, setCargando] = useState(false);
   const [idProductoEditando, setIdProductoEditando] = useState<number | null>(null);
 
-  // UT-57: los filtros y la página se resuelven en GET /api/productos.
   useEffect(() => {
     const control = new AbortController();
     const parametros = new URLSearchParams({ pagina: String(pagina), limite: String(POR_PAGINA) });
@@ -72,35 +77,40 @@ export function ProductosTable({
   }, [busqueda, categoria, estado, pagina, recarga]);
 
   const ordenados = useMemo(() => {
-    return [...productosPagina]
-      .sort((a, b) => {
-        const va = a[orden.col];
-        const vb = b[orden.col];
-        const r = typeof va === "number" && typeof vb === "number"
-          ? va - vb
-          : String(va).localeCompare(String(vb), "es");
-        return orden.asc ? r : -r;
-      });
+    return [...productosPagina].sort((a, b) => {
+      const va = a[orden.col];
+      const vb = b[orden.col];
+      const r = typeof va === "number" && typeof vb === "number"
+        ? va - vb
+        : String(va).localeCompare(String(vb), "es");
+      return orden.asc ? r : -r;
+    });
   }, [productosPagina, orden]);
 
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const paginaActual = Math.min(pagina, totalPaginas);
+  const columnas = 8 + (mostrarProveedor ? 1 : 0) + (puedeGestionar ? 1 : 0);
 
   function ordenarPor(col: Columna) {
     setOrden((o) => ({ col, asc: o.col === col ? !o.asc : true }));
   }
 
   function exportarCSV() {
-    // Versión simple. En el Sprint de reportes (UT-43) se reemplaza por SheetJS / jsPDF.
+    const cabecera = ["ID", "Producto", "Marca", "Capacidad", "Categoría"];
+    if (mostrarProveedor) cabecera.push("Proveedor");
+    cabecera.push("Stock", "Mínimo", "P. venta", "Estado");
+
     const filas = [
-      ["ID", "Producto", "Marca", "Capacidad", "Categoría", "Proveedor", "Stock", "Mínimo", "P. venta", "Estado"],
-      ...ordenados.map((p) => [
-        p.id_producto, p.nombre, p.marca, p.capacidad, p.categoria, p.proveedor ?? "—",
-        p.stock_actual, p.stock_minimo, p.precio_venta.toFixed(2), p.estado,
-      ]),
+      cabecera,
+      ...ordenados.map((p) => {
+        const fila: (string | number)[] = [p.id_producto, p.nombre, p.marca, p.capacidad, p.categoria];
+        if (mostrarProveedor) fila.push(p.proveedor ?? "—");
+        fila.push(p.stock_actual, p.stock_minimo, p.precio_venta.toFixed(2), p.estado);
+        return fila;
+      }),
     ];
     const csv = filas.map((f) => f.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = "productos.csv";
@@ -160,10 +170,12 @@ export function ProductosTable({
         <Button variant="secondary" onClick={exportarCSV}>
           <Download className="size-4" /> Exportar
         </Button>
-        <LimpiezaRegistrosButton
-          tipo="producto"
-          onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
-        />
+        {puedeLimpiar && (
+          <LimpiezaRegistrosButton
+            tipo="producto"
+            onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
+          />
+        )}
       </div>
 
       <div className="overflow-x-auto" aria-busy={cargando}>
@@ -175,17 +187,17 @@ export function ProductosTable({
               {encabezado("marca", "Marca")}
               <th className="px-4 py-3 font-medium uppercase">Capacidad</th>
               {encabezado("categoria", "Categoría")}
-              {encabezado("proveedor", "Proveedor")}
+              {mostrarProveedor && encabezado("proveedor", "Proveedor")}
               {encabezado("stock_actual", "Stock / Mín", true)}
               {encabezado("precio_venta", "P. venta", true)}
               <th className="px-4 py-3 font-medium uppercase">Estado</th>
-              <th className="px-4 py-3 text-right font-medium uppercase">Acciones</th>
+              {puedeGestionar && <th className="px-4 py-3 text-right font-medium uppercase">Acciones</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {ordenados.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-4 py-10 text-center text-muted">
+                <td colSpan={columnas} className="px-4 py-10 text-center text-muted">
                   No se encontraron productos con esos filtros.
                 </td>
               </tr>
@@ -201,7 +213,7 @@ export function ProductosTable({
                   <td className="px-4 py-3">
                     <StatusPill tone="info">{p.categoria}</StatusPill>
                   </td>
-                  <td className="px-4 py-3 text-muted">{p.proveedor ?? "—"}</td>
+                  {mostrarProveedor && <td className="px-4 py-3 text-muted">{p.proveedor ?? "—"}</td>}
                   <td
                     className={cn(
                       "px-4 py-3 text-right font-mono",
@@ -214,22 +226,24 @@ export function ProductosTable({
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatSoles(p.precio_venta)}</td>
                   <td className="px-4 py-3"><EstadoPill estado={p.estado} /></td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => setIdProductoEditando(p.id_producto)}
-                      className="text-brand hover:text-brand-hover hover:underline"
-                    >
-                      Editar
-                    </button>
-                    <span className="mx-2 text-border">|</span>
-                    <CambiarEstadoProductoButton
-                      idProducto={p.id_producto}
-                      nombre={p.nombre}
-                      estado={p.estado}
-                      onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
-                    />
-                  </td>
+                  {puedeGestionar && (
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => setIdProductoEditando(p.id_producto)}
+                        className="text-brand hover:text-brand-hover hover:underline"
+                      >
+                        Editar
+                      </button>
+                      <span className="mx-2 text-border">|</span>
+                      <CambiarEstadoProductoButton
+                        idProducto={p.id_producto}
+                        nombre={p.nombre}
+                        estado={p.estado}
+                        onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
+                      />
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -267,16 +281,18 @@ export function ProductosTable({
           </Button>
         </div>
       </div>
-      <EditarProductoModal
-        idProducto={idProductoEditando}
-        categorias={categorias}
-        proveedores={proveedores}
-        onClose={() => setIdProductoEditando(null)}
-        onGuardado={() => {
-          setIdProductoEditando(null);
-          setRecarga((valor) => valor + 1);
-        }}
-      />
+      {puedeGestionar && (
+        <EditarProductoModal
+          idProducto={idProductoEditando}
+          categorias={categorias}
+          proveedores={proveedores}
+          onClose={() => setIdProductoEditando(null)}
+          onGuardado={() => {
+            setIdProductoEditando(null);
+            setRecarga((valor) => valor + 1);
+          }}
+        />
+      )}
     </Card>
   );
 }
