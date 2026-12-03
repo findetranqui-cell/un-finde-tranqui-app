@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput } from "@/modules/auth/auth.schema";
+import { esRolValido, rutaInicialParaRol } from "@/modules/auth/permisos";
 import { Field, Input } from "@/shared/ui/field";
 import { Button } from "@/shared/ui/button";
 import { Alert } from "@/shared/ui/alert";
@@ -22,10 +23,12 @@ export function LoginForm() {
 
   async function onSubmit(values: LoginInput) {
     setErrorServidor(null);
+    let destino = "/";
+
     if (supabaseConfigurado) {
       // UT-8: autenticación con Supabase Auth
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithPassword(values);
+      const { data: authData, error } = await supabase.auth.signInWithPassword(values);
       if (error) {
         setErrorServidor(
           error.message === "Invalid login credentials"
@@ -33,6 +36,27 @@ export function LoginForm() {
             : error.message,
         );
         return;
+      }
+
+      if (authData.user) {
+        const { data: perfil, error: errPerfil } = await supabase
+          .from("usuario")
+          .select("rol")
+          .eq("id_usuario", authData.user.id)
+          .eq("estado", "activo")
+          .maybeSingle();
+
+        if (errPerfil || !perfil || !esRolValido(perfil.rol)) {
+          await supabase.auth.signOut();
+          setErrorServidor(
+            errPerfil
+              ? "No se pudo verificar tu perfil de acceso. Intenta nuevamente."
+              : "Tu cuenta está inactiva o no tiene un rol asignado.",
+          );
+          return;
+        }
+
+        destino = rutaInicialParaRol(perfil.rol);
       }
     } else {
       // Modo datos de prueba (sin Supabase configurado)
@@ -42,7 +66,8 @@ export function LoginForm() {
         return;
       }
     }
-    router.replace("/dashboard");
+
+    router.replace(destino);
     router.refresh();
   }
 
