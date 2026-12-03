@@ -73,7 +73,10 @@ entornos donde ya hay datos y no se quiere hacer `reset`.
 
 | Email | Contraseña | Rol |
 |---|---|---|
-| `admin@unfindetranqui.pe` | `admin123` | administrador |
+| `admin@unfindetranqui.pe` | `admin123` | `administrador` (desarrollo/QA) |
+| `admingeneral@unfindetranqui.pe` | `admin123` | `administrador_general` |
+| `vendedor@unfindetranqui.pe` | `vendedor123` | `vendedor` |
+| `almacenero@unfindetranqui.pe` | `almacenero123` | `almacenero` |
 
 El seed inserta filas en tres tablas:
 
