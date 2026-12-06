@@ -19,7 +19,7 @@ export function ReactivarModal({
   onConfirmar,
   onClose,
 }: {
-  entidad: "categoría" | "producto" | "proveedor";
+  entidad: "categoría" | "producto" | "proveedor" | "usuario";
   nombre: string;
   descripcion?: React.ReactNode;
   motivoBaja?: string | null;

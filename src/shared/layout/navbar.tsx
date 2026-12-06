@@ -26,9 +26,9 @@ const modulos: ReadonlyArray<{
   { href: "/ventas", label: "Ventas", permiso: "ventas:ver" },
   { href: "/movimientos", label: "Kardex", permiso: "kardex:ver" },
   { href: "/inventario", label: "Inventario", permiso: "inventario:gestionar" },
+  { href: "/usuarios", label: "Usuarios", permiso: "usuarios:gestionar" },
   // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
   { href: "/reportes", label: "Reportes", permiso: "reportes:ver", visible: false },
-  { href: "/usuarios", label: "Usuarios", permiso: "usuarios:gestionar", visible: false },
 ];
 
 export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }) {
