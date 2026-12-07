@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { Plus, Sparkles } from "lucide-react";
 import { getEntradas } from "@/modules/entradas/entradas.queries";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -8,6 +9,7 @@ import { EntradasTable } from "@/modules/entradas/components/entradas-table";
 export const metadata: Metadata = { title: "Compras" };
 
 export default async function EntradasPage() {
+  await requerirAccesoPagina("compras:ver");
   const { total, filas } = await getEntradas(100);
   return (
     <>

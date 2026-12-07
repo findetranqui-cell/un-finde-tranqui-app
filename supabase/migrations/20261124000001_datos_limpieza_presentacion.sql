@@ -17,11 +17,9 @@ begin
    order by c.id_categoria
    limit 1;
 
-  if v_usuario is null then
-    raise exception 'No se encontró un administrador para los datos de limpieza de presentación';
-  end if;
-  if v_categoria is null then
-    raise exception 'No se encontró una categoría activa para los datos de limpieza de presentación';
+  if v_usuario is null or v_categoria is null then
+    raise notice 'Sin administrador o categoría previa; se omiten datos UT357 en migración.';
+    return;
   end if;
 
   insert into public.proveedor (nombre, contacto, telefono, email, estado)

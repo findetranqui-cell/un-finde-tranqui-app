@@ -1,14 +1,15 @@
-/**
- * Endpoint de proveedores.
- *   GET  /api/proveedores  → todos los proveedores con su conteo de productos
- *   POST /api/proveedores  → registra un proveedor
- */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteBackend, crearProveedor, getProveedoresTodos, validarProveedor } from "@/modules/proveedores/proveedores.service";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
+import { crearProveedor, getProveedoresTodos, validarProveedor } from "@/modules/proveedores/proveedores.service";
 
 export async function GET() {
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("proveedores:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   try {
     const proveedores = await getProveedoresTodos();
     return NextResponse.json({ data: proveedores });
@@ -34,10 +35,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ data: null, mensaje: "Proveedor registrado (modo prueba, no se guardó)" }, { status: 201 });
   }
 
-  const cliente = await clienteBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("proveedores:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const res = await crearProveedor(cliente.data, validado.data);
+  const res = await crearProveedor(auth.data.supabase, validado.data);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidatePath("/proveedores");

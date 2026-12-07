@@ -1,13 +1,10 @@
-/**
- * UT-54: endpoint de productos.
- *   GET  /api/productos  → lista de productos con su categoría
- *   POST /api/productos  → registra un producto (y sus proveedores)
- */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getProductosPaginados } from "@/modules/productos/productos.queries";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteBackend, crearProducto, validarProducto } from "@/modules/productos/productos.service";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
+import { tienePermiso } from "@/modules/auth/permisos";
+import { crearProducto, validarProducto } from "@/modules/productos/productos.service";
 
 function enteroPositivo(valor: string | null, porDefecto: number) {
   if (valor === null) return porDefecto;
@@ -29,6 +26,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "El estado debe ser activo o inactivo" }, { status: 400 });
   }
 
+  let puedeVerProveedores = true;
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("productos:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    puedeVerProveedores = tienePermiso(auth.data.usuario.rol, "proveedores:ver");
+  }
+
   try {
     const resultado = await getProductosPaginados({
       pagina,
@@ -37,8 +41,12 @@ export async function GET(request: NextRequest) {
       idCategoria: idCategoria || undefined,
       estado: estado ?? undefined,
     });
+    const data = puedeVerProveedores
+      ? resultado.data
+      : resultado.data.map(({ proveedor: _prov, ...resto }) => ({ ...resto, proveedor: "—" }));
+
     return NextResponse.json({
-      data: resultado.data,
+      data,
       paginacion: {
         pagina,
         limite,
@@ -64,15 +72,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: validado.error, detalles: validado.detalles }, { status: validado.status });
   }
 
-  // Modo datos de prueba: sin Supabase solo se valida
   if (!supabaseConfigurado) {
     return NextResponse.json({ data: null, mensaje: "Producto registrado (modo prueba, no se guardó)" }, { status: 201 });
   }
 
-  const cliente = await clienteBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("productos:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
-  const res = await crearProducto(cliente.data, validado.data);
+  const res = await crearProducto(auth.data.supabase, validado.data);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidatePath("/productos");

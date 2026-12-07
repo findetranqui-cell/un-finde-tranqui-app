@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCategorias } from "@/modules/categorias/categorias.queries";
@@ -16,6 +17,7 @@ export const metadata: Metadata = { title: "Editar producto" };
 //        para poder conservar los ya asociados que hayan quedado inactivos
 //        (decisión 4b) y prohibir añadir otros inactivos.
 export default async function EditarProductoPage({ params }: PageProps<"/productos/[id]/editar">) {
+  await requerirAccesoPagina("productos:gestionar");
   const { id } = await params;
   const [p, categorias, proveedores] = await Promise.all([
     getProducto(Number(id)),

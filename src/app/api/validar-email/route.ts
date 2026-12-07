@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 
 /** Correos temporales o de prueba que no aceptamos. */
 const NO_PERMITIDOS = new Set([
@@ -93,6 +95,11 @@ async function consultarMx(dominio: string): Promise<RespuestaDns | null> {
  *    Solo se bloquea cuando Abstract dice claramente que NO existe.
  */
 export async function GET(request: Request) {
+    if (supabaseConfigurado) {
+        const auth = await requerirPermiso("proveedores:gestionar");
+        if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const email = (new URL(request.url).searchParams.get("email") ?? "").trim().toLowerCase();
     const coincide = /^[^\s@]+@([^\s@]+\.[^\s@]+)$/.exec(email);
     if (!coincide) {

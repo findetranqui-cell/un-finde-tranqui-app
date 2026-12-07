@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeft } from "lucide-react";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
 import { getProductosMerma, getSiguienteIdMerma } from "@/modules/mermas/mermas.service";
 import { codigoMerma } from "@/shared/utils";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -17,9 +17,9 @@ const fmtFecha = new Intl.DateTimeFormat("es-PE", {
 });
 
 export default async function Page() {
-  const [productos, usuario, siguiente] = await Promise.all([
+  const usuario = await requerirAccesoPagina("inventario:gestionar");
+  const [productos, siguiente] = await Promise.all([
     getProductosMerma(),
-    getUsuarioActual(),
     getSiguienteIdMerma(),
   ]);
 

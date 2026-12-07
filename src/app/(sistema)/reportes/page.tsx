@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeftRight, FileBarChart, PackageX, TrendingDown } from "lucide-react";
 import { PageHeader } from "@/shared/ui/page-header";
 import { Card } from "@/shared/ui/card";
@@ -26,7 +27,8 @@ const REPORTES = [
   },
 ];
 
-export default function ReportesPage() {
+export default async function ReportesPage() {
+  await requerirAccesoPagina("reportes:ver");
   return (
     <>
       <PageHeader title="Reportes" subtitle="Reportes de inventario de la licorería" />

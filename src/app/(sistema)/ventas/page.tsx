@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Plus } from "lucide-react";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
+import { tienePermiso } from "@/modules/auth/permisos";
 import { getVentas } from "@/modules/ventas/ventas.queries";
 import { obtenerCupoAnulacion } from "@/modules/ventas/ventas.service";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -10,18 +11,17 @@ import { VentasTable } from "@/modules/ventas/components/ventas-table";
 export const metadata: Metadata = { title: "Ventas" };
 
 export default async function VentasPage() {
-  const [resultado, usuario] = await Promise.all([
-    getVentas({ pagina: 1, limite: 10 }),
-    getUsuarioActual(),
-  ]);
+  const usuario = await requerirAccesoPagina("ventas:ver");
+  const puedeCrear = tienePermiso(usuario.rol, "ventas:crear");
+  const puedeAnularTodas = tienePermiso(usuario.rol, "ventas:anular_todas");
+  const puedeAnularPropias = tienePermiso(usuario.rol, "ventas:anular_propias");
 
-  // Cupo de anulaciones del mes (política interna: 30 % por usuario y global,
-  // con floor de 1). Informativo para la UI; la RPC `anular_venta` es la
-  // barrera real.
-  const cupoInicial =
+  const [resultado, cupoInicial] = await Promise.all([
+    getVentas({ pagina: 1, limite: 10 }),
     usuario.id_usuario !== null
-      ? await obtenerCupoAnulacion(usuario.id_usuario)
-      : null;
+      ? obtenerCupoAnulacion(usuario.id_usuario)
+      : Promise.resolve(null),
+  ]);
 
   return (
     <>
@@ -29,15 +29,20 @@ export default async function VentasPage() {
         title="Ventas"
         subtitle={`${resultado.total} ventas registradas`}
         action={
-          <LinkButton href="/ventas/nueva">
-            <Plus className="size-4" /> Nueva venta
-          </LinkButton>
+          puedeCrear ? (
+            <LinkButton href="/ventas/nueva">
+              <Plus className="size-4" /> Nueva venta
+            </LinkButton>
+          ) : undefined
         }
       />
       <VentasTable
         ventas={resultado.data}
         totalInicial={resultado.total}
         cupoInicial={cupoInicial}
+        usuarioActualId={usuario.id_usuario}
+        puedeAnularTodas={puedeAnularTodas}
+        puedeAnularPropias={puedeAnularPropias}
       />
     </>
   );

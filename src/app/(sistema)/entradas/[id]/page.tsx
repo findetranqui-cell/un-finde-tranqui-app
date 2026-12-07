@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { getEntrada } from "@/modules/entradas/entradas.queries";
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: "Detalle de compra" };
 type Props = { params: Promise<{ id: string }> };
 
 export default async function EntradaDetallePage({ params }: Props) {
+  await requerirAccesoPagina("compras:ver");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const entrada = await getEntrada(id);

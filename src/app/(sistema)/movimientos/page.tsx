@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
 import { Boxes, CircleDollarSign, PackageSearch } from "lucide-react";
 import { getProductosActivos } from "@/modules/productos/productos.queries";
 import { getKardexProducto } from "@/modules/kardex/kardex.service";
@@ -14,6 +15,7 @@ import type { ProductoAjuste } from "@/modules/inventario/components/producto-au
 export const metadata: Metadata = { title: "Kardex" };
 
 export default async function KardexPage({ searchParams }: PageProps<"/movimientos">) {
+  await requerirAccesoPagina("kardex:ver");
   const params = await searchParams;
   const productoId = Number(params.producto);
   const desde = typeof params.desde === "string" ? params.desde : undefined;

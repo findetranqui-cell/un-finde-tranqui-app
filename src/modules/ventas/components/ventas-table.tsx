@@ -17,12 +17,6 @@ import { DescargarDuplicadoVentaButton } from "./descargar-duplicado-venta-butto
 
 const POR_PAGINA = 10;
 
-/**
- * Etiqueta para ventas sin cliente identificado.
- * SUNAT la llama "Cliente Vario" (Reglamento de Comprobantes de Pago).
- * Se mantiene el mismo término que el formulario de venta para no confundir
- * al cajero entre pantallas.
- */
 const CLIENTE_VARIO = "Cliente Vario";
 
 function nombreCliente(v: Venta): string {
@@ -33,27 +27,24 @@ export function VentasTable({
   ventas,
   totalInicial,
   cupoInicial,
+  usuarioActualId = null,
+  puedeAnularTodas = true,
+  puedeAnularPropias = true,
 }: {
   ventas: Venta[];
   totalInicial: number;
   cupoInicial: CupoAnulacion | null;
+  usuarioActualId?: string | null;
+  puedeAnularTodas?: boolean;
+  puedeAnularPropias?: boolean;
 }) {
   const router = useRouter();
 
-  /* Las filas viven en estado local porque la tabla se re-consulta vía
-     fetch cada vez que cambian filtros, página o el contador de recarga.
-     El prop `ventas` solo se usa como valor inicial del primer render. */
   const [filas, setFilas] = useState(ventas);
   const [total, setTotal] = useState(totalInicial);
   const [cupoAnulacion, setCupoAnulacion] = useState<CupoAnulacion | null>(cupoInicial);
   const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(false);
-
-  /* Contador que fuerza un re-fetch cuando lo incrementamos. Se necesita
-     porque `router.refresh()` no reinicia los useState locales: solo
-     actualiza los props del Server Component, y useState los ignora tras
-     el primer render. Sin esto, anular una venta no se refleja en la tabla
-     hasta recargar la página entera. */
   const [recarga, setRecarga] = useState(0);
 
   // Filtros
@@ -110,10 +101,8 @@ export function VentasTable({
     setPagina(1);
   }
 
-  /** Recarga la tabla desde el servidor sin salir de la página. */
   function recargar() {
     setRecarga((n) => n + 1);
-    // También refresca el Server Component (contador del subtítulo, etc.)
     router.refresh();
   }
 
@@ -133,7 +122,7 @@ export function VentasTable({
       v.estado,
     ]);
     const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
     a.download = "ventas.csv";
@@ -143,17 +132,12 @@ export function VentasTable({
 
   const cupoBloqueado = cupoAnulacion !== null && !cupoAnulacion.puede_anular;
 
-  // Anulaciones realmente disponibles: el mínimo entre el cupo del usuario y
-  // el global. Mostrar solo `usuario.restantes` sería engañoso cuando el cupo
-  // global está más ajustado (o viceversa).
   const restantes = cupoAnulacion
     ? Math.min(cupoAnulacion.usuario.restantes, cupoAnulacion.global.restantes)
     : 0;
-
   return (
     <>
       <Card>
-        {/* Filtros: cliente + rango de fechas + estado. */}
         <div className="flex flex-wrap items-end gap-3 border-b border-border p-4">
           <div className="flex min-w-64 flex-1 flex-col gap-1">
             <label htmlFor="filtro-cliente" className="text-[13px] font-medium text-slate-700">
@@ -224,7 +208,6 @@ export function VentasTable({
           </div>
         </div>
 
-        {/* Resumen del cupo de anulaciones del mes */}
         {cupoAnulacion && (
           <div
             className={cn(
@@ -289,10 +272,6 @@ export function VentasTable({
                       : <StatusPill tone="danger">Anulada</StatusPill>}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {/* Única acción para ventas anuladas: ver el detalle.
-                        Las ventas activas además pueden anularse. La edición
-                        está prohibida: para corregir, se anula y se registra
-                        una nueva (ver PUT 405 en /api/ventas/[id]). */}
                     <div className="inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
                       <button
                         type="button"
@@ -305,15 +284,22 @@ export function VentasTable({
 
                       <DescargarDuplicadoVentaButton idVenta={v.id_venta} />
 
-                      {v.estado === "activo" && (
-                        <AnularVentaButton
-                          idVenta={v.id_venta}
-                          documento={v.serie_correlativo ?? `#${v.id_venta}`}
-                          cupoAnulacion={cupoAnulacion}
-                          onSuccess={recargar}
-                          icon={<Ban className="size-3.5" aria-hidden />}
-                        />
-                      )}
+                      {(() => {
+                        const puedeAnularEsta =
+                          v.estado === "activo" &&
+                          (puedeAnularTodas ||
+                            (puedeAnularPropias && usuarioActualId !== null && v.id_usuario === usuarioActualId));
+
+                        return puedeAnularEsta ? (
+                          <AnularVentaButton
+                            idVenta={v.id_venta}
+                            documento={v.serie_correlativo ?? `#${v.id_venta}`}
+                            cupoAnulacion={cupoAnulacion}
+                            onSuccess={recargar}
+                            icon={<Ban className="size-3.5" aria-hidden />}
+                          />
+                        ) : null;
+                      })()}
                     </div>
                   </td>
                 </tr>

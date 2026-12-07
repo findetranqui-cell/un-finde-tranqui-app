@@ -3,15 +3,14 @@
  *
  *   GET /api/dashboard/productos-mas-vendidos?desde&hasta&limite=10
  *
- * Solo lectura. La RPC `ventas_por_producto` es SECURITY INVOKER y valida
- * que el usuario sea administrador activo vía `es_administrador()`, por lo
- * que aquí usamos `clienteSesionBackend()` (conserva el JWT).
+ * Solo lectura. Exige permiso `dashboard:ver` mediante `requerirPermiso()`,
+ * que conserva el JWT de sesión para la RPC `ventas_por_producto` (SECURITY INVOKER).
  *
  * Los mensajes de error de la RPC (RAISE EXCEPTION) están redactados para el
  * usuario final y se devuelven tal cual.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { clienteSesionBackend } from "@/db/supabase/backend";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import { getProductosMasVendidos, validarDashboardQuery } from "@/modules/dashboard/dashboard.service";
 
 export async function GET(request: NextRequest) {
@@ -23,13 +22,13 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) {
-    return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("dashboard:ver");
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
 
   const { desde, hasta, limite } = query.data;
-  const res = await getProductosMasVendidos(cliente.data, desde, hasta, limite);
+  const res = await getProductosMasVendidos(auth.data.supabase, desde, hasta, limite);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   return NextResponse.json({ data: res.data });

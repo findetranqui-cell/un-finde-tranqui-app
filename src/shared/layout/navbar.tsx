@@ -1,4 +1,3 @@
-// src/shared/layout/navbar.tsx
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -6,33 +5,48 @@ import { useState } from "react";
 import { LogOut, Menu, Wine, X } from "lucide-react";
 import { cn } from "@/shared/utils";
 import { cerrarSesion } from "@/modules/inventario/inventario.actions";
+import {
+  etiquetaRol,
+  rutaInicialParaRol,
+  tienePermiso,
+  type Permiso,
+} from "@/modules/auth/permisos";
 
-const modulos = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/productos", label: "Productos" },
-  { href: "/categorias", label: "Categorías" },
-  { href: "/proveedores", label: "Proveedores" },
-  { href: "/entradas", label: "Compras" },
-  { href: "/ventas", label: "Ventas" },
-  { href: "/movimientos", label: "Kardex" },
-  { href: "/inventario", label: "Inventario" },
+const modulos: ReadonlyArray<{
+  href: string;
+  label: string;
+  permiso: Permiso;
+  visible?: boolean;
+}> = [
+  { href: "/dashboard", label: "Dashboard", permiso: "dashboard:ver" },
+  { href: "/productos", label: "Productos", permiso: "productos:ver" },
+  { href: "/categorias", label: "Categorías", permiso: "categorias:gestionar" },
+  { href: "/proveedores", label: "Proveedores", permiso: "proveedores:gestionar" },
+  { href: "/entradas", label: "Compras", permiso: "compras:ver" },
+  { href: "/ventas", label: "Ventas", permiso: "ventas:ver" },
+  { href: "/movimientos", label: "Kardex", permiso: "kardex:ver" },
+  { href: "/inventario", label: "Inventario", permiso: "inventario:gestionar" },
+  { href: "/usuarios", label: "Usuarios", permiso: "usuarios:gestionar" },
   // Se conservan las rutas, pero estos módulos quedan ocultos temporalmente.
-  { href: "/reportes", label: "Reportes", visible: false },
-  { href: "/usuarios", label: "Usuarios", visible: false },
+  { href: "/reportes", label: "Reportes", permiso: "reportes:ver", visible: false },
 ];
-
-const modulosVisibles = modulos.filter((modulo) => modulo.visible !== false);
 
 export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }) {
   const pathname = usePathname();
   const [abierto, setAbierto] = useState(false);
+
+  const modulosVisibles = modulos.filter(
+    (modulo) => modulo.visible !== false && tienePermiso(usuario.rol, modulo.permiso),
+  );
+  const rutaInicio = rutaInicialParaRol(usuario.rol);
+  const rolVisible = etiquetaRol(usuario.rol);
 
   const activo = (href: string) => pathname === href || pathname.startsWith(href + "/");
 
   return (
     <header className="sticky top-0 z-30 bg-navy text-white shadow">
       <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6">
-        <Link href="/dashboard" className="flex shrink-0 items-center gap-2 font-semibold">
+        <Link href={rutaInicio} className="flex shrink-0 items-center gap-2 font-semibold">
           <span className="grid size-8 place-items-center rounded-full bg-white/10">
             <Wine className="size-4" aria-hidden />
           </span>
@@ -58,7 +72,7 @@ export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }
         <div className="ml-auto hidden items-center gap-3 lg:flex">
           <div className="text-right leading-tight">
             <p className="text-[13px] font-medium">{usuario.nombre}</p>
-            <p className="text-[11px] capitalize text-white/60">{usuario.rol}</p>
+            <p className="text-[11px] text-white/60">{rolVisible}</p>
           </div>
           <form action={cerrarSesion}>
             <button
@@ -84,6 +98,9 @@ export function Navbar({ usuario }: { usuario: { nombre: string; rol: string } }
 
       {abierto && (
         <nav className="border-t border-white/10 px-4 pb-3 lg:hidden" aria-label="Módulos">
+          <div className="border-b border-white/10 px-3 py-2 text-xs text-white/70">
+            <span className="font-medium text-white">{usuario.nombre}</span> · {rolVisible}
+          </div>
           {modulosVisibles.map((m) => (
             <Link
               key={m.href}

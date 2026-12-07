@@ -66,3 +66,20 @@ select nombre, existe
 select id_usuario, nombre, email, rol, estado
   from public.usuario
  where lower(email) = lower('REEMPLAZAR_CORREO_ADMIN');
+
+-- 6) Soporte de auditoría UUID y restricciones de usuario.
+select
+  exists (
+    select 1
+      from information_schema.columns
+     where table_schema = 'public'
+       and table_name = 'auditoria'
+       and column_name = 'id_registro_uuid'
+  ) as auditoria_soporta_uuid,
+  exists (
+    select 1
+      from pg_constraint
+     where conrelid = 'public.usuario'::regclass
+       and conname = 'usuario_estado_valido'
+  ) as usuario_estado_valido_activo,
+  to_regclass('public.usuario_email_unico') is not null as usuario_email_unico_activo;

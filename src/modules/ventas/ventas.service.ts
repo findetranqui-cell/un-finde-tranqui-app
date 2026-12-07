@@ -102,6 +102,15 @@ function errorBD(e: ErrorBD, contexto: string): Resultado<never> {
   if (mensaje.includes("no está configurada") || mensaje.includes("no está registrado")) {
     return { ok: false, status: 500, error: mensaje };
   }
+  if (
+    mensaje.includes("Solo puedes anular tus propias ventas") ||
+    mensaje.includes("No tienes permiso")
+  ) {
+    return { ok: false, status: 403, error: mensaje };
+  }
+  if (e.code === "P0001") {
+    return { ok: false, status: 400, error: mensaje };
+  }
   if (e.code === "PGRST202" || e.code === "PGRST205" || e.code === "42P01") {
     return { ok: false, status: 500, error: "El servicio de ventas no está disponible" };
   }

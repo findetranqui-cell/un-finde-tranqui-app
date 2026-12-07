@@ -1,14 +1,7 @@
-/**
- * Endpoint de ventas.
- *   GET  /api/ventas?pagina&limite&desde&hasta&estado&q_serie&q_cliente
- *        → lista paginada + `cupo_anulacion` del usuario actual
- *   POST /api/ventas
- */
 import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { clienteSesionBackend } from "@/db/supabase/backend";
-import { getUsuarioActual } from "@/modules/auth/auth.queries";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
 import { getVentas } from "@/modules/ventas/ventas.queries";
 import { crearVenta, obtenerCupoAnulacion, validarVenta } from "@/modules/ventas/ventas.service";
 
@@ -31,27 +24,26 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "El estado debe ser activo o anulado" }, { status: 400 });
   }
 
+  let usuarioId: string | null = null;
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("ventas:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    usuarioId = auth.data.usuario.id_usuario;
+  }
+
   try {
-    const [resultado, usuario] = await Promise.all([
+    const [resultado, cupoAnulacion] = await Promise.all([
       getVentas({
         pagina,
         limite,
         desde: sp.get("desde") ?? undefined,
         hasta: sp.get("hasta") ?? undefined,
-        estado: estado as "activo" | "anulado" | null ?? undefined,
+        estado: (estado as "activo" | "anulado" | null) ?? undefined,
         qSerie: sp.get("q_serie")?.trim() || undefined,
         qCliente: sp.get("q_cliente")?.trim() || undefined,
       }),
-      getUsuarioActual(),
+      usuarioId !== null ? obtenerCupoAnulacion(usuarioId) : Promise.resolve(null),
     ]);
-
-    // El cupo de anulaciones es informativo: la barrera real está en la RPC
-    // `anular_venta`. Se devuelve siempre junto con la lista para que la UI
-    // pueda mostrar advertencias sin una llamada adicional.
-    const cupoAnulacion =
-      usuario.id_usuario !== null
-        ? await obtenerCupoAnulacion(usuario.id_usuario)
-        : null;
 
     return NextResponse.json({
       data: resultado.data,
@@ -91,13 +83,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const cliente = await clienteSesionBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
+  const auth = await requerirPermiso("ventas:crear");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   const estacion = request.headers.get("x-estacion") ?? "POS-CAJA-01";
 
-  const res = await crearVenta(cliente.data, validado.data, { ip, estacion });
+  const res = await crearVenta(auth.data.supabase, validado.data, { ip, estacion });
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });
 
   revalidatePath("/ventas");

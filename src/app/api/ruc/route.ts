@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { rucEsValido, type DatosRuc } from "@/integrations/ruc";
+import { supabaseConfigurado } from "@/db/supabase/config";
+import { requerirAlgunPermiso } from "@/modules/auth/auth.guard";
 
 /**
  * GET /api/ruc?numero=20123456789
@@ -7,6 +9,11 @@ import { rucEsValido, type DatosRuc } from "@/integrations/ruc";
  * así el token nunca llega al navegador.
  */
 export async function GET(request: Request) {
+    if (supabaseConfigurado) {
+        const auth = await requerirAlgunPermiso(["ventas:crear", "proveedores:gestionar"]);
+        if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const numero = new URL(request.url).searchParams.get("numero")?.trim() ?? "";
 
     if (!rucEsValido(numero)) {

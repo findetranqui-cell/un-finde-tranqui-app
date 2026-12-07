@@ -18,7 +18,13 @@ const POR_PAGINA = 8;
 type Fila = Proveedor & { productos: number };
 type Columna = "id_proveedor" | "nombre" | "productos";
 
-export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
+export function ProveedoresTable({
+  proveedores,
+  puedeLimpiar = true,
+}: {
+  proveedores: Fila[];
+  puedeLimpiar?: boolean;
+}) {
   const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("todos");
@@ -91,7 +97,9 @@ export function ProveedoresTable({ proveedores }: { proveedores: Fila[] }) {
           <option value="activo">Activos</option>
           <option value="inactivo">Inactivos</option>
         </Select>
-        <LimpiezaRegistrosButton tipo="proveedor" onSuccess={() => router.refresh()} />
+        {puedeLimpiar && (
+          <LimpiezaRegistrosButton tipo="proveedor" onSuccess={() => router.refresh()} />
+        )}
       </div>
 
       <div className="overflow-x-auto">

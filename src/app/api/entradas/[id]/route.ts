@@ -2,11 +2,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { revalidatePath } from "next/cache";
 import { getEntrada } from "@/modules/entradas/entradas.queries";
 import { supabaseConfigurado } from "@/db/supabase/config";
-import { anularEntrada, clienteBackend } from "@/modules/entradas/entradas.service";
+import { requerirPermiso } from "@/modules/auth/auth.guard";
+import { anularEntrada } from "@/modules/entradas/entradas.service";
 
 type Contexto = { params: Promise<{ id: string }> };
 
 export async function GET(_request: NextRequest, { params }: Contexto) {
+  if (supabaseConfigurado) {
+    const auth = await requerirPermiso("compras:ver");
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) return NextResponse.json({ error: "El id de entrada no es válido" }, { status: 400 });
   try {
@@ -25,9 +31,11 @@ export async function POST(request: NextRequest, { params }: Contexto) {
   const motivo = typeof body === "object" && body !== null && "motivo" in body ? String((body as { motivo?: unknown }).motivo ?? "") : "";
   if (motivo.trim().length < 5) return NextResponse.json({ error: "Indica un motivo de anulación de al menos 5 caracteres" }, { status: 400 });
   if (!supabaseConfigurado) return NextResponse.json({ error: "Supabase no está configurado" }, { status: 503 });
-  const cliente = await clienteBackend();
-  if (!cliente.ok) return NextResponse.json({ error: cliente.error }, { status: cliente.status });
-  const resultado = await anularEntrada(cliente.data, id, motivo);
+
+  const auth = await requerirPermiso("compras:gestionar");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  const resultado = await anularEntrada(auth.data.supabase, id, motivo);
   if (!resultado.ok) return NextResponse.json({ error: resultado.error }, { status: resultado.status });
   revalidatePath("/entradas");
   revalidatePath("/productos");

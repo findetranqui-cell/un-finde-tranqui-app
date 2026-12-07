@@ -95,11 +95,9 @@ begin
   ) into v_usuario;
   select c.id_categoria into v_categoria from public.categoria c order by c.id_categoria limit 1;
 
-  if v_usuario is null then
-    raise exception 'No se encontró un usuario administrador para auditar los datos UT357';
-  end if;
-  if v_categoria is null then
-    raise exception 'No se encontró una categoría para los productos de prueba UT357';
+  if v_usuario is null or v_categoria is null then
+    raise notice 'Sin administrador o categoría previa; se omiten datos UT357 en migración.';
+    return;
   end if;
 
   insert into public.proveedor (nombre, contacto, telefono, email, estado)
