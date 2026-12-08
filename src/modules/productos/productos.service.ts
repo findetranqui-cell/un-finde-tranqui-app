@@ -98,6 +98,10 @@ function errorBD(e: { message: string; code?: string }): Resultado<never> {
     if (e.message === "El producto no existe") {
       return { ok: false, status: 404, error: e.message };
     }
+    // Autorización (cambiar_estado_producto / actualizar_producto_con_proveedores).
+    if (e.message.toLowerCase().includes("no tienes permiso")) {
+      return { ok: false, status: 403, error: e.message };
+    }
     return { ok: false, status: 400, error: e.message };
   }
   if (e.code === "23505") {

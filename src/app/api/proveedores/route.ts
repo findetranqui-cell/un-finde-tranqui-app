@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ data: null, mensaje: "Proveedor registrado (modo prueba, no se guardó)" }, { status: 201 });
   }
 
-  const auth = await requerirPermiso("proveedores:gestionar");
+  const auth = await requerirPermiso("proveedores:crear");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const res = await crearProveedor(auth.data.supabase, validado.data);

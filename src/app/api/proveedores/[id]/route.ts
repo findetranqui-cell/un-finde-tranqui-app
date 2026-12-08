@@ -83,7 +83,7 @@ export async function PUT(request: NextRequest, ctx: Ctx) {
     return NextResponse.json({ data: null, mensaje: "Proveedor actualizado (modo prueba, no se guardó)" });
   }
 
-  const auth = await requerirPermiso("proveedores:gestionar");
+  const auth = await requerirPermiso("proveedores:estado");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
   const res = await actualizarProveedor(auth.data.supabase, id, validado.data);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });

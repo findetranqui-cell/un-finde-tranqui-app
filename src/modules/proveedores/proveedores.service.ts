@@ -192,15 +192,20 @@ export async function actualizarProveedor(
   const dup = await nombreDuplicado(supabase, input.nombre, id);
   if (!dup.ok) return dup;
   if (dup.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese nombre" };
+
   const dupRuc = await rucDuplicado(supabase, input.ruc, id);
   if (!dupRuc.ok) return dupRuc;
   if (dupRuc.data) return { ok: false, status: 409, error: "Ya existe un proveedor con ese RUC" };
+  
+  const { estado: _estado, ...cambios } = aFila(input);
+  void _estado;
 
   const { data, error } = await supabase
     .from("proveedor")
-    .update({ ...aFila(input), updated_at: new Date().toISOString() })
+    .update({ ...cambios, updated_at: new Date().toISOString() })
     .eq("id_proveedor", id)
     .select("id_proveedor");
+
   if (error) return errorBD(error);
   if (!data || data.length === 0) return { ok: false, status: 404, error: "El proveedor no existe" };
   return { ok: true, status: 200, data: { id_proveedor: id } };

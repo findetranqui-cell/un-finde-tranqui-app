@@ -130,6 +130,9 @@ function errorBD(e: ErrorBD, contexto: string): Resultado<never> {
   );
 
   if (e.code === "P0001") {
+    if (e.message.toLowerCase().includes("no tienes permiso")) {
+      return { ok: false, status: 403, error: e.message };
+    }
     return { ok: false, status: 400, error: e.message };
   }
   if (e.code === "23505") {
