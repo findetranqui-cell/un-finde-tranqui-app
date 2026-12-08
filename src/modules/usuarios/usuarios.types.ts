@@ -28,9 +28,9 @@ export const DESCRIPCION_ROL: Record<RolUsuario, string> = {
   administrador_general:
     "Acceso total: dashboard, catálogo, compras, ventas, inventario, Kardex y usuarios.",
   vendedor:
-    "Solo ventas, anulación de sus propias ventas y consulta del catálogo de productos.",
+    "Ventas, anulación de sus propias ventas, consulta del catálogo de productos y dashboard de ventas y ganancia.",
   almacenero:
-    "Compras, catálogo (productos, categorías, proveedores), inventario, mermas, ajustes y Kardex.",
+    "Compras (anula solo las propias), catálogo sin bajas ni creación de proveedores, inventario, mermas, ajustes, Kardex y dashboard de movimientos.",
 };
 
 export interface UsuarioRegistro extends Usuario {
