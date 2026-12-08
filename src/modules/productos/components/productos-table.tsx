@@ -26,6 +26,7 @@ export function ProductosTable({
   categorias,
   proveedores,
   puedeGestionar = true,
+  puedeEstado = false,
   puedeLimpiar = true,
   mostrarProveedor = true,
 }: {
@@ -34,6 +35,13 @@ export function ProductosTable({
   categorias: Categoria[];
   proveedores: Proveedor[];
   puedeGestionar?: boolean;
+  /**
+   * Baja/reactivación (permiso productos:estado, solo administradores).
+   * Separado de puedeGestionar (crear/editar): el almacenero edita pero no
+   * cambia estados. Default false a propósito: si un consumidor nuevo no lo
+   * declara, el control de estado queda oculto (fail-safe).
+   */
+  puedeEstado?: boolean;
   puedeLimpiar?: boolean;
   mostrarProveedor?: boolean;
 }) {
@@ -71,7 +79,6 @@ export function ProductosTable({
         if (!control.signal.aborted) setCargando(false);
       }
     }
-
     void cargar();
     return () => control.abort();
   }, [busqueda, categoria, estado, pagina, recarga]);
@@ -89,7 +96,8 @@ export function ProductosTable({
 
   const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const paginaActual = Math.min(pagina, totalPaginas);
-  const columnas = 8 + (mostrarProveedor ? 1 : 0) + (puedeGestionar ? 1 : 0);
+  const hayAcciones = puedeGestionar || puedeEstado;
+  const columnas = 8 + (mostrarProveedor ? 1 : 0) + (hayAcciones ? 1 : 0);
 
   function ordenarPor(col: Columna) {
     setOrden((o) => ({ col, asc: o.col === col ? !o.asc : true }));
@@ -99,7 +107,6 @@ export function ProductosTable({
     const cabecera = ["ID", "Producto", "Marca", "Capacidad", "Categoría"];
     if (mostrarProveedor) cabecera.push("Proveedor");
     cabecera.push("Stock", "Mínimo", "P. venta", "Estado");
-
     const filas = [
       cabecera,
       ...ordenados.map((p) => {
@@ -191,7 +198,7 @@ export function ProductosTable({
               {encabezado("stock_actual", "Stock / Mín", true)}
               {encabezado("precio_venta", "P. venta", true)}
               <th className="px-4 py-3 font-medium uppercase">Estado</th>
-              {puedeGestionar && <th className="px-4 py-3 text-right font-medium uppercase">Acciones</th>}
+              {hayAcciones && <th className="px-4 py-3 text-right font-medium uppercase">Acciones</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -226,22 +233,26 @@ export function ProductosTable({
                   </td>
                   <td className="px-4 py-3 text-right font-mono">{formatSoles(p.precio_venta)}</td>
                   <td className="px-4 py-3"><EstadoPill estado={p.estado} /></td>
-                  {puedeGestionar && (
+                  {hayAcciones && (
                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => setIdProductoEditando(p.id_producto)}
-                        className="text-brand hover:text-brand-hover hover:underline"
-                      >
-                        Editar
-                      </button>
-                      <span className="mx-2 text-border">|</span>
-                      <CambiarEstadoProductoButton
-                        idProducto={p.id_producto}
-                        nombre={p.nombre}
-                        estado={p.estado}
-                        onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
-                      />
+                      {puedeGestionar && (
+                        <button
+                          type="button"
+                          onClick={() => setIdProductoEditando(p.id_producto)}
+                          className="text-brand hover:text-brand-hover hover:underline"
+                        >
+                          Editar
+                        </button>
+                      )}
+                      {puedeGestionar && puedeEstado && <span className="mx-2 text-border">|</span>}
+                      {puedeEstado && (
+                        <CambiarEstadoProductoButton
+                          idProducto={p.id_producto}
+                          nombre={p.nombre}
+                          estado={p.estado}
+                          onSuccess={() => { setPagina(1); setRecarga((valor) => valor + 1); }}
+                        />
+                      )}
                     </td>
                   )}
                 </tr>
@@ -281,6 +292,7 @@ export function ProductosTable({
           </Button>
         </div>
       </div>
+
       {puedeGestionar && (
         <EditarProductoModal
           idProducto={idProductoEditando}

@@ -12,6 +12,8 @@ export const metadata: Metadata = { title: "Productos" };
 export default async function ProductosPage() {
   const usuario = await requerirAccesoPagina("productos:ver");
   const puedeGestionar = tienePermiso(usuario.rol, "productos:gestionar");
+  // Ajuste de roles: baja/reactivación solo administradores (productos:estado).
+  const puedeEstado = tienePermiso(usuario.rol, "productos:estado");
   const puedeLimpiar = tienePermiso(usuario.rol, "productos:limpiar");
   const puedeVerProveedores = tienePermiso(usuario.rol, "proveedores:ver");
 
@@ -38,6 +40,7 @@ export default async function ProductosPage() {
         categorias={categorias}
         proveedores={proveedores}
         puedeGestionar={puedeGestionar}
+        puedeEstado={puedeEstado}
         puedeLimpiar={puedeLimpiar}
         mostrarProveedor={puedeVerProveedores}
       />

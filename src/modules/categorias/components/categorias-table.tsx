@@ -16,19 +16,31 @@ import { CambiarEstadoCategoriaModal } from "./cambiar-estado-categoria-modal";
 const POR_PAGINA = 8;
 
 export type CategoriaConConteo = Categoria & { productos: number };
+
 type Columna = "id_categoria" | "nombre" | "productos";
 
 /**
  * Listado de categorías.
  *
- * El botón de estado ahora diferencia dos flujos:
- *   - "Dar de baja" (categoría activa) → abre `<CambiarEstadoCategoriaModal>`
- *     que pide un motivo del catálogo `MOTIVOS_BAJA_CATEGORIA` (con "Otros"
- *     → textarea).
- *   - "Activar" (categoría inactiva) → PATCH directo sin modal, igual que en
- *     productos y proveedores.
+ * El botón de estado diferencia dos flujos:
+ *   "Dar de baja" (categoría activa) → abre `<CambiarEstadoCategoriaModal>`
+ *   que pide un motivo del catálogo `MOTIVOS_BAJA_CATEGORIA` (con "Otros"
+ *   → textarea).
+ *   "Activar" (categoría inactiva) → PATCH directo sin modal, igual que en
+ *   productos y proveedores.
+ *
+ * Ajuste de roles: ambos flujos solo se renderizan con `puedeEstado`
+ * (permiso categorias:estado, solo administradores). El almacenero conserva
+ * "Editar" y la creación desde la cabecera de la página.
  */
-export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo[] }) {
+export function CategoriasTable({
+  categorias,
+  puedeEstado = false,
+}: {
+  categorias: CategoriaConConteo[];
+  /** Baja/reactivación: solo administradores. Default false (fail-safe). */
+  puedeEstado?: boolean;
+}) {
   const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
   const [estado, setEstado] = useState("todos");
@@ -169,22 +181,26 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
                   >
                     Editar
                   </button>
-                  <span className="mx-2 text-border">|</span>
-                  <button
-                    type="button"
-                    onClick={() => (c.estado === "activo" ? darDeBaja(c) : reactivar(c))}
-                    disabled={procesando === c.id_categoria}
-                    className={cn(
-                      "hover:underline disabled:opacity-50",
-                      c.estado === "activo" ? "text-danger" : "text-brand hover:text-brand-hover",
-                    )}
-                  >
-                    {procesando === c.id_categoria
-                      ? "…"
-                      : c.estado === "activo"
-                        ? "Dar de baja"
-                        : "Activar"}
-                  </button>
+                  {puedeEstado && (
+                    <>
+                      <span className="mx-2 text-border">|</span>
+                      <button
+                        type="button"
+                        onClick={() => (c.estado === "activo" ? darDeBaja(c) : reactivar(c))}
+                        disabled={procesando === c.id_categoria}
+                        className={cn(
+                          "hover:underline disabled:opacity-50",
+                          c.estado === "activo" ? "text-danger" : "text-brand hover:text-brand-hover",
+                        )}
+                      >
+                        {procesando === c.id_categoria
+                          ? "…"
+                          : c.estado === "activo"
+                            ? "Dar de baja"
+                            : "Activar"}
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
@@ -229,7 +245,6 @@ export function CategoriasTable({ categorias }: { categorias: CategoriaConConteo
           router.refresh();
         }}
       />
-
       {categoriaBaja && (
         <CambiarEstadoCategoriaModal
           idCategoria={categoriaBaja.id_categoria}

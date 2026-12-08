@@ -21,9 +21,16 @@ type Columna = "id_proveedor" | "nombre" | "productos";
 export function ProveedoresTable({
   proveedores,
   puedeLimpiar = true,
+  puedeEstado = false,
 }: {
   proveedores: Fila[];
   puedeLimpiar?: boolean;
+  /**
+   * Baja/reactivación (permiso proveedores:estado, solo administradores).
+   * El almacenero conserva "Editar"; el alta se oculta desde la página
+   * (proveedores:crear). Default false (fail-safe).
+   */
+  puedeEstado?: boolean;
 }) {
   const router = useRouter();
   const [busqueda, setBusqueda] = useState("");
@@ -151,14 +158,18 @@ export function ProveedoresTable({
                   >
                     Editar
                   </button>
-                  <span className="mx-2 text-border">|</span>
-                  <CambiarEstadoProveedorButton
-                    idProveedor={p.id_proveedor}
-                    nombre={p.nombre}
-                    estado={p.estado}
-                    productos={p.productos}
-                    onSuccess={() => router.refresh()}
-                  />
+                  {puedeEstado && (
+                    <>
+                      <span className="mx-2 text-border">|</span>
+                      <CambiarEstadoProveedorButton
+                        idProveedor={p.id_proveedor}
+                        nombre={p.nombre}
+                        estado={p.estado}
+                        productos={p.productos}
+                        onSuccess={() => router.refresh()}
+                      />
+                    </>
+                  )}
                 </td>
               </tr>
             ))}
@@ -194,6 +205,7 @@ export function ProveedoresTable({
           </Button>
         </div>
       </div>
+
       <EditarProveedorModal
         idProveedor={idProveedorEditando}
         onClose={() => setIdProveedorEditando(null)}
