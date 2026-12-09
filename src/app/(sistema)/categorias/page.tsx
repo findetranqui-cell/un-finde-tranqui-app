@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
+import { tienePermiso } from "@/modules/auth/permisos";
 import { getCategorias } from "@/modules/categorias/categorias.queries";
 import { getProductos } from "@/modules/productos/productos.queries";
 import { PageHeader } from "@/shared/ui/page-header";
@@ -10,7 +11,10 @@ export const metadata: Metadata = { title: "Categorías" };
 
 // UT-10: Consultar categorías
 export default async function CategoriasPage() {
-  await requerirAccesoPagina("categorias:gestionar");
+  const usuario = await requerirAccesoPagina("categorias:gestionar");
+  // Ajuste de roles: baja/reactivación solo administradores (categorias:estado).
+  // El almacenero conserva crear y editar categorías.
+  const puedeEstado = tienePermiso(usuario.rol, "categorias:estado");
   const [categorias, productos] = await Promise.all([getCategorias(), getProductos()]);
 
   const conteo = new Map<number, number>();
@@ -23,11 +27,9 @@ export default async function CategoriasPage() {
       <PageHeader
         title="Categorías"
         subtitle={`${categorias.length} categorías registradas · ${activas} activas`}
-        action={
-          <NuevaCategoriaModal />
-        }
+        action={<NuevaCategoriaModal />}
       />
-      <CategoriasTable categorias={filas} />
+      <CategoriasTable categorias={filas} puedeEstado={puedeEstado} />
     </>
   );
 }

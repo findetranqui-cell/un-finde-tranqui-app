@@ -45,10 +45,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const auth = await requerirPermiso("categorias:gestionar");
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requerirPermiso("categorias:estado");
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const disponible = await nombreDisponible(auth.data.supabase, validado.data.nombre);
   if (!disponible.ok) {

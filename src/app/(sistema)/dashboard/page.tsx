@@ -14,18 +14,37 @@ import {
   TrendingUp,
   Trophy,
 } from "lucide-react";
-import { getResumenDashboard } from "@/modules/dashboard/dashboard.queries";
-import { requerirAccesoPagina } from "@/modules/auth/auth.queries";
+import {
+  getMovimientosPorDia,
+  getResumenDashboard,
+  getSerieVentasGanancia,
+} from "@/modules/dashboard/dashboard.queries";
+import { requerirAccesoPagina, type UsuarioActual } from "@/modules/auth/auth.queries";
 import { getPanelDueno, type FormaPago } from "@/modules/dashboard/panel";
 import { cn, formatNumber, formatSoles } from "@/shared/utils";
 import { PageHeader } from "@/shared/ui/page-header";
 import { Card, CardHeader } from "@/shared/ui/card";
 import { LinkButton } from "@/shared/ui/button";
+import { Alert } from "@/shared/ui/alert";
 import { VentasChart } from "@/modules/dashboard/components/ventas-chart";
 import { ProductosMasVendidos } from "@/modules/dashboard/components/productos-mas-vendidos";
 import { MovimientosChart } from "@/modules/dashboard/components/movimientos-chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
+
+/**
+ * Ajuste de roles (20261208*): /dashboard tiene tres variantes según el rol.
+ *
+ *   administrador / administrador_general → panel del dueño completo (sin cambios).
+ *   vendedor   → SOLO "Ventas y ganancia" (1 gráfico). La serie viene de la RPC
+ *                SECURITY DEFINER dashboard_ventas_ganancia: el vendedor no puede
+ *                leer producto_proveedor por RLS. Nunca se ejecuta getPanelDueno
+ *                ni getResumenDashboard para este rol (RLS filtraría las filas y
+ *                el panel mostraría ceros engañosos).
+ *   almacenero → SOLO "Movimientos de inventario" (1 gráfico). Usa
+ *                getMovimientosPorDia(), sin reposición ni KPIs del dueño.
+ *                El selector 7/14/30 vive dentro de MovimientosChart.
+ */
 
 const RANGOS = [7, 14, 30] as const;
 
@@ -73,6 +92,27 @@ function Tarjeta({
   );
 }
 
+/** Selector de rango compartido por el panel del dueño y la variante del vendedor. */
+function SelectorRango({ dias }: { dias: number }) {
+  return (
+    <div className="flex rounded-md border border-border p-0.5 text-xs">
+      {RANGOS.map((r) => (
+        <Link
+          key={r}
+          href={`/dashboard?dias=${r}`}
+          scroll={false}
+          className={cn(
+            "rounded px-2.5 py-1 font-medium",
+            r === dias ? "bg-navy text-white" : "text-muted hover:bg-slate-100",
+          )}
+        >
+          {r} días
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -81,11 +121,97 @@ export default async function DashboardPage({
   const usuario = await requerirAccesoPagina("dashboard:ver");
   const { dias: diasParam } = await searchParams;
   const dias = RANGOS.find((r) => String(r) === diasParam) ?? 14;
+
+  if (usuario.rol === "vendedor") return <DashboardVendedor usuario={usuario} dias={dias} />;
+  if (usuario.rol === "almacenero") return <DashboardAlmacenero usuario={usuario} />;
+  return <PanelAdmin usuario={usuario} dias={dias} />;
+}
+
+// ---------------------------------------------------------------------------
+// Variante VENDEDOR · solo Ventas y ganancia (1 gráfico)
+// ---------------------------------------------------------------------------
+async function DashboardVendedor({ usuario, dias }: { usuario: UsuarioActual; dias: number }) {
+  const { serie, aviso } = await getSerieVentasGanancia(dias);
+  const ventasRango = serie.reduce((acc, p) => acc + p.ventas, 0);
+  const gananciaRango = serie.reduce((acc, p) => acc + p.ganancia, 0);
+  const pedidosRango = serie.reduce((acc, p) => acc + p.pedidos, 0);
+
+  return (
+    <>
+      <PageHeader
+        title="Panel de ventas"
+        subtitle={`Hola, ${usuario.nombre} · Ventas y ganancia de los últimos ${dias} días`}
+        action={
+          <LinkButton href={`/dashboard?dias=${dias}`} variant="secondary">
+            <RefreshCw className="size-4" /> Actualizar
+          </LinkButton>
+        }
+      />
+      <Card className="mt-6">
+        <CardHeader
+          title={`Ventas y ganancia (últimos ${dias} días)`}
+          action={<SelectorRango dias={dias} />}
+        />
+        {aviso ? (
+          <div className="p-5">
+            <Alert tone="warning" title="No se pudo cargar el gráfico">{aviso}</Alert>
+          </div>
+        ) : (
+          <>
+            <div className="px-5 pt-4 text-sm text-muted">
+              Total del periodo: <span className="font-mono font-medium text-navy">{formatSoles(ventasRango)}</span> en ventas ·{" "}
+              <span className="font-mono font-medium text-success">{formatSoles(gananciaRango)}</span> de ganancia ·{" "}
+              <span className="font-mono font-medium text-navy">{pedidosRango}</span>{" "}
+              {pedidosRango === 1 ? "pedido" : "pedidos"}
+            </div>
+            <div className="p-5 pt-2">
+              <VentasChart data={serie} />
+            </div>
+          </>
+        )}
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Variante ALMACENERO · solo Movimientos de inventario (1 gráfico)
+// ---------------------------------------------------------------------------
+async function DashboardAlmacenero({ usuario }: { usuario: UsuarioActual }) {
+  // 30 días fijos: MovimientosChart trae su propio selector interno 7/14/30.
+  const movimientosPorDia = await getMovimientosPorDia();
+
+  return (
+    <>
+      <PageHeader
+        title="Panel de almacén"
+        subtitle={`Hola, ${usuario.nombre} · Movimientos de inventario de los últimos 30 días`}
+        action={
+          <LinkButton href="/dashboard" variant="secondary">
+            <RefreshCw className="size-4" /> Actualizar
+          </LinkButton>
+        }
+      />
+      <Card className="mt-6">
+        <CardHeader title="Movimientos de inventario (unidades por día)" />
+        <div className="p-5">
+          <MovimientosChart data={movimientosPorDia} />
+        </div>
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Panel del dueño (administrador / administrador_general) · sin cambios
+// ---------------------------------------------------------------------------
+async function PanelAdmin({ usuario, dias }: { usuario: UsuarioActual; dias: number }) {
   const [panel, resumen] = await Promise.all([getPanelDueno(dias), getResumenDashboard()]);
   const { mes, inventario } = panel;
   const totalFormas = panel.porFormaPago.reduce((acc, f) => acc + f.total, 0);
   const ventasRango = panel.serie.reduce((acc, p) => acc + p.ventas, 0);
   const gananciaRango = panel.serie.reduce((acc, p) => acc + p.ganancia, 0);
+
   const compraReponerHref = (() => {
     const params = new URLSearchParams();
     for (const producto of panel.reponer) {
@@ -206,23 +332,7 @@ export default async function DashboardPage({
       <Card className="mt-6">
         <CardHeader
           title={`Ventas y ganancia (últimos ${dias} días)`}
-          action={
-            <div className="flex rounded-md border border-border p-0.5 text-xs">
-              {RANGOS.map((r) => (
-                <Link
-                  key={r}
-                  href={`/dashboard?dias=${r}`}
-                  scroll={false}
-                  className={cn(
-                    "rounded px-2.5 py-1 font-medium",
-                    r === dias ? "bg-navy text-white" : "text-muted hover:bg-slate-100",
-                  )}
-                >
-                  {r} días
-                </Link>
-              ))}
-            </div>
-          }
+          action={<SelectorRango dias={dias} />}
         />
         <div className="px-5 pt-4 text-sm text-muted">
           Total del periodo: <span className="font-mono font-medium text-navy">{formatSoles(ventasRango)}</span> en ventas ·{" "}

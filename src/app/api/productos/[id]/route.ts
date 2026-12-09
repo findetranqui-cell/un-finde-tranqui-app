@@ -69,7 +69,7 @@ export async function PUT(request: NextRequest, ctx: RouteContext<"/api/producto
     return NextResponse.json({ data: null, mensaje: "Producto actualizado (modo prueba, no se guardó)" }, { status: 200 });
   }
 
-  const auth = await requerirPermiso("productos:gestionar");
+  const auth = await requerirPermiso("productos:estado");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
 
   const res = await actualizarProducto(auth.data.supabase, id, validado.data);

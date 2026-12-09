@@ -18,16 +18,27 @@ export function validarEntrada(body: unknown): Resultado<EntradaInput> {
 }
 
 function errorBD(e: { message: string; code?: string }): Resultado<never> {
-  // Las RPC usan P0001 para errores de dominio (por ejemplo, proveedor
-  // inexistente o inactivo). Deben llegar al formulario como una validación
-  // del cliente, no como un error interno del servidor.
-  if (e.code === "P0001") return { ok: false, status: 400, error: e.message };
-  if (e.code === "23505") return { ok: false, status: 409, error: "Ya existe una compra registrada con ese documento" };
-  if (e.code === "23503") return { ok: false, status: 400, error: "El proveedor o uno de los productos no existe" };
-  if (e.code === "42501" || e.message.toLowerCase().includes("administrador") || e.message.toLowerCase().includes("row-level security")) {
+  const mensaje = e.message.toLowerCase();
+
+  // Propiedad y autorización (RPC anular_entrada, 20261208000000) → 403.
+  // Debe evaluarse ANTES del P0001 genérico para no degradarlo a 400.
+  if (mensaje.includes("propias compras") || mensaje.includes("no tienes permiso")) {
     return { ok: false, status: 403, error: e.message };
   }
-  if (e.message.toLowerCase().includes("stock") || e.message.toLowerCase().includes("producto") || e.message.toLowerCase().includes("documento")) {
+
+  // Las RPC usan P0001 para errores de dominio (proveedor inexistente o
+  // inactivo, motivo inválido, etc.): llegan al formulario como validación.
+  if (e.code === "P0001") return { ok: false, status: 400, error: e.message };
+  if (e.code === "23505") {
+    return { ok: false, status: 409, error: "Ya existe una compra registrada con ese documento" };
+  }
+  if (e.code === "23503") {
+    return { ok: false, status: 400, error: "El proveedor o uno de los productos no existe" };
+  }
+  if (e.code === "42501" || mensaje.includes("administrador") || mensaje.includes("row-level security")) {
+    return { ok: false, status: 403, error: e.message };
+  }
+  if (mensaje.includes("stock") || mensaje.includes("producto") || mensaje.includes("documento")) {
     return { ok: false, status: 400, error: e.message };
   }
   return { ok: false, status: 500, error: e.message };
