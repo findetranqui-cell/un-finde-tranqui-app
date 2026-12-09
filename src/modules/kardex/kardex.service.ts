@@ -75,5 +75,6 @@ export async function getKardexProducto(idProducto: number, desde?: string, hast
   }
   if (filas.length === 0) filas = await fallbackKardex(idProducto, costo, desde, hasta);
   const ultimoSaldoValorizado = filas.length > 0 ? filas[filas.length - 1].saldo_valorizado : 0;
-  return { producto, costo_actual: costo, valor_inventario: Number(ultimoSaldoValorizado.toFixed(2)), filas, total_entrada: filas.reduce((total, fila) => total + fila.entrada, 0), total_salida: filas.reduce((total, fila) => total + fila.salida, 0) };
+  const valorInventario = Math.max(0, Number(ultimoSaldoValorizado.toFixed(2)));
+  return { producto, costo_actual: costo, valor_inventario: valorInventario, filas, total_entrada: filas.reduce((total, fila) => total + fila.entrada, 0), total_salida: filas.reduce((total, fila) => total + fila.salida, 0) };
 }
