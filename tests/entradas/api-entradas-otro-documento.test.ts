@@ -20,6 +20,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { authMockAdmin, usuarioTablaMock } from "../auth-mock";
 
 // -----------------------------------------------------------------------------
 // Mocks (hoisted)
@@ -55,6 +56,8 @@ function setupCliente(opciones: OpcionesRpc = {}) {
   const llamadas: { fn: string; args: Record<string, unknown> }[] = [];
 
   const cliente = {
+    auth: authMockAdmin,
+    from: (tabla: string) => (tabla === "usuario" ? usuarioTablaMock() : {}),
     rpc: vi.fn(async (fn: string, args: Record<string, unknown>) => {
       llamadas.push({ fn, args });
       if (opciones.error) return { data: null, error: opciones.error };

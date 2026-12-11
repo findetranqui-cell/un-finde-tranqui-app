@@ -9,11 +9,18 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { authMockAdmin, usuarioTablaMock } from "../auth-mock";
 
 const getProducto = vi.fn();
 const validarProducto = vi.fn();
 const clienteSesionBackend = vi.fn();
 const actualizarProducto = vi.fn();
+
+const clienteMock = {
+  cliente: true,
+  auth: authMockAdmin,
+  from: () => usuarioTablaMock(),
+};
 
 vi.mock("@/modules/productos/productos.queries", () => ({ getProducto }));
 vi.mock("@/db/supabase/config", () => ({ supabaseConfigurado: true }));
@@ -26,6 +33,7 @@ const parametros = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: clienteMock });
 });
 
 describe("GET y PUT /api/productos/:id (UT-58 y UT-68)", () => {
@@ -56,7 +64,7 @@ describe("GET y PUT /api/productos/:id (UT-58 y UT-68)", () => {
   it("actualiza un producto válido usando el cliente con sesión", async () => {
     const input = { nombre: "Whisky actualizado" };
     validarProducto.mockReturnValue({ ok: true, status: 200, data: input });
-    clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: { cliente: true } });
+    clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: clienteMock });
     actualizarProducto.mockResolvedValue({ ok: true, status: 200, data: { id_producto: 2 } });
 
     const response = await PUT(
@@ -71,7 +79,7 @@ describe("GET y PUT /api/productos/:id (UT-58 y UT-68)", () => {
     // UT-27: el PUT usa clienteSesionBackend (JWT) en lugar del admin client,
     // para que la RPC pueda resolver `auth.uid()` internamente.
     expect(clienteSesionBackend).toHaveBeenCalledTimes(1);
-    expect(actualizarProducto).toHaveBeenCalledWith({ cliente: true }, 2, input);
+    expect(actualizarProducto).toHaveBeenCalledWith(clienteMock, 2, input);
   });
 
   it("responde 401 si no hay sesión (clienteSesionBackend devuelve error)", async () => {

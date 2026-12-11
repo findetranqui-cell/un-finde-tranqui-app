@@ -10,12 +10,23 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { usuarioTablaMock } from "../auth-mock";
 
 // ---- Simulación de Supabase -------------------------------------------------
 const insertados: Record<string, unknown[]> = {};
 let sesionActiva = true;
 
 function tabla(nombre: string) {
+  if (nombre === "usuario") return usuarioTablaMock();
+  if (nombre === "proveedor") {
+    return {
+      select: () => ({
+        in: () => ({
+          eq: async () => ({ data: [{ id_proveedor: 1 }], error: null }),
+        }),
+      }),
+    };
+  }
   return {
     insert(filas: unknown) {
       (insertados[nombre] ??= []).push(...(Array.isArray(filas) ? filas : [filas]));

@@ -27,6 +27,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { authMockAdmin, usuarioTablaMock } from "../auth-mock";
 
 // -----------------------------------------------------------------------------
 // Mocks (hoisted)
@@ -36,7 +37,10 @@ const mocks = vi.hoisted(() => ({
   supabaseConfigurado: { valor: true },
 }));
 
-vi.mock("@/db/supabase/backend", () => ({ clienteBackend: mocks.clienteBackend }));
+vi.mock("@/db/supabase/backend", () => ({
+  clienteBackend: mocks.clienteBackend,
+  clienteSesionBackend: mocks.clienteBackend,
+}));
 vi.mock("@/db/supabase/config", () => ({
   get supabaseConfigurado() {
     return mocks.supabaseConfigurado.valor;
@@ -78,7 +82,9 @@ function setupCliente(opciones: OpcionesCliente = {}) {
   const rpcLlamadas: LlamadaRpc[] = [];
 
   const cliente = {
+    auth: authMockAdmin,
     from(tabla: string) {
+      if (tabla === "usuario") return usuarioTablaMock();
       return {
         select() {
           const filtros: { col: string; val: unknown }[] = [];

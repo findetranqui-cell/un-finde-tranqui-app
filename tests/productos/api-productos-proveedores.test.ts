@@ -29,6 +29,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { authMockAdmin, usuarioTablaMock } from "../auth-mock";
 
 // -----------------------------------------------------------------------------
 // Mocks (hoisted)
@@ -84,6 +85,7 @@ function setupCliente(opciones: OpcionesCliente = {}) {
   };
 
   const cliente = {
+    auth: authMockAdmin,
     rpc: vi.fn(async (nombre: string, args: Record<string, unknown>) => {
       llamadas.rpc.push({ nombre, args });
       if (opciones.rpcResponse?.error) {
@@ -95,6 +97,7 @@ function setupCliente(opciones: OpcionesCliente = {}) {
       };
     }),
     from(tabla: string) {
+      if (tabla === "usuario") return usuarioTablaMock();
       return {
           select() {
           const filtros: { col: string; val: unknown }[] = [];

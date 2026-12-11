@@ -1,14 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { authMockAdmin, usuarioTablaMock } from "../auth-mock";
 
 const validarEstadoProducto = vi.fn();
-const clienteBackend = vi.fn();
+const clienteSesionBackend = vi.fn();
 const actualizarEstadoProducto = vi.fn();
 
+const clienteMock = {
+  cliente: true,
+  auth: authMockAdmin,
+  from: () => usuarioTablaMock(),
+};
+
 vi.mock("@/db/supabase/config", () => ({ supabaseConfigurado: true }));
+vi.mock("@/db/supabase/backend", () => ({ clienteSesionBackend }));
 vi.mock("@/modules/productos/productos.service", () => ({
   validarEstadoProducto,
-  clienteBackend,
   actualizarEstadoProducto,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -18,12 +25,12 @@ const parametros = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clienteSesionBackend.mockResolvedValue({ ok: true, status: 200, data: clienteMock });
 });
 
 describe("PATCH /api/productos/:id/estado (UT-71)", () => {
   it("actualiza el estado del producto", async () => {
     validarEstadoProducto.mockReturnValue({ ok: true, status: 200, data: { estado: "inactivo" } });
-    clienteBackend.mockResolvedValue({ ok: true, status: 200, data: { cliente: true } });
     actualizarEstadoProducto.mockResolvedValue({
       ok: true,
       status: 200,
@@ -39,7 +46,7 @@ describe("PATCH /api/productos/:id/estado (UT-71)", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(actualizarEstadoProducto).toHaveBeenCalledWith({ cliente: true }, 2, "inactivo");
+    expect(actualizarEstadoProducto).toHaveBeenCalledWith(clienteMock, 2, "inactivo");
   });
 
   it("rechaza un estado fuera del catálogo", async () => {
