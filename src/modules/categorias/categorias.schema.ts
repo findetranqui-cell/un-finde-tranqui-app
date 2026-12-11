@@ -12,8 +12,9 @@ export const categoriaSchema = z.object({
     .string()
     .trim()
     .max(500, { error: "La descripción no puede superar los 500 caracteres" })
+    .nullable()
     .optional()
-    .transform((v) => (v === undefined || v === "" ? null : v)),
+    .transform((v) => (v == null || v === "" ? null : v)),
   estado: z.enum(["activo", "inactivo"]).default("activo"),
 });
 export type CategoriaFormInput = z.input<typeof categoriaSchema>;
