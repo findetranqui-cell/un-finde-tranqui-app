@@ -97,6 +97,7 @@ export async function exportarMermasExcel(
   filas: FilaInventario[],
   _filtrosActivos: unknown,
 ): Promise<void> {
+  void _filtrosActivos;
   const filasValidadas = validarFilas(filas);
 
   const workbook = new ExcelJS.Workbook();
@@ -202,6 +203,7 @@ export async function exportarAjustesExcel(
   filas: FilaInventario[],
   _filtrosActivos: unknown,
 ): Promise<void> {
+  void _filtrosActivos;
   const filasValidadas = validarFilas(filas);
 
   const workbook = new ExcelJS.Workbook();

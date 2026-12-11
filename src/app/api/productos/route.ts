@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
     });
     const data = puedeVerProveedores
       ? resultado.data
-      : resultado.data.map(({ proveedor: _prov, ...resto }) => ({ ...resto, proveedor: "—" }));
+      : resultado.data.map((p) => ({ ...p, proveedor: "—" }));
 
     return NextResponse.json({
       data,
