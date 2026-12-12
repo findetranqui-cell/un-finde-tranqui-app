@@ -42,6 +42,10 @@ vi.mock("@/db/supabase/config", () => ({
   },
 }));
 
+vi.mock("@/integrations/email", () => ({
+  verificarCorreo: async () => ({ valido: true, casilla: "existe" }),
+}));
+
 vi.mock("@/modules/auth/auth.guard", () => ({
   requerirPermiso: spies.requerirPermiso,
 }));

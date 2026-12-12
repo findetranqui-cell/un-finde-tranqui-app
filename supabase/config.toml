@@ -46,6 +46,16 @@ enable_signup = true
 enable_signup = true
 double_confirm_changes = true
 enable_confirmations = false
+# Login en dos pasos: código de 6 dígitos por correo, vence en 10 minutos.
+otp_length = 6
+otp_expiry = 600
+max_frequency = "60s"
+
+# El código se envía con la plantilla "Magic Link" usando {{ .Token }} (no un enlace).
+# En la nube (Supabase > Authentication > Emails) hay que pegar la misma plantilla.
+[auth.email.template.magic_link]
+subject = "Tu código de acceso - Un Finde Tranqui"
+content_path = "./supabase/templates/codigo-verificacion.html"
 
 [analytics]
 enabled = false
