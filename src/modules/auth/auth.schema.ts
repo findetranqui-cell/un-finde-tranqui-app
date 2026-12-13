@@ -29,3 +29,30 @@ export const codigoSchema = z.object({
     }),
 });
 export type CodigoInput = z.infer<typeof codigoSchema>;
+
+// ---------- Recuperar contraseña ----------
+export const recuperarEmailSchema = z.object({
+  email: z
+    .email({ error: "Ingresa un correo válido" })
+    .transform((v) => v.trim().toLowerCase()),
+});
+export type RecuperarEmailFormInput = z.input<typeof recuperarEmailSchema>;
+export type RecuperarEmailInput = z.infer<typeof recuperarEmailSchema>;
+
+export const restablecerPasswordSchema = z
+  .object({
+    email: z.email().transform((v) => v.trim().toLowerCase()),
+    codigo: codigoSchema.shape.codigo,
+    password: z
+      .string()
+      .min(8, { error: "Mínimo 8 caracteres" })
+      .max(72, { error: "Máximo 72 caracteres" })
+      .refine((v) => v.trim().length >= 8, { error: "La contraseña no puede ser solo espacios" }),
+    confirmar: z.string(),
+  })
+  .refine((v) => v.password === v.confirmar, {
+    path: ["confirmar"],
+    error: "Las contraseñas no coinciden",
+  });
+export type RestablecerPasswordFormInput = z.input<typeof restablecerPasswordSchema>;
+export type RestablecerPasswordInput = z.infer<typeof restablecerPasswordSchema>;

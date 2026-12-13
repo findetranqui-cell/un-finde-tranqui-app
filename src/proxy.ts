@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   const pathname = request.nextUrl.pathname;
   const logueado = Boolean(data?.claims);
-  const enLogin = pathname.startsWith("/login");
+  // /recuperar (¿Olvidaste tu contraseña?) es pública igual que /login.
+  const enLogin = pathname.startsWith("/login") || pathname.startsWith("/recuperar");
   const esApi = pathname.startsWith("/api/");
 
   /** Conserva las cookies actualizadas/eliminadas de Supabase al redirigir. */

@@ -54,7 +54,7 @@ max_frequency = "60s"
 # El código se envía con la plantilla "Magic Link" usando {{ .Token }} (no un enlace).
 # En la nube (Supabase > Authentication > Emails) hay que pegar la misma plantilla.
 [auth.email.template.magic_link]
-subject = "Tu código de acceso - Un Finde Tranqui"
+subject = "Tu código de verificación - Un Finde Tranqui"
 content_path = "./supabase/templates/codigo-verificacion.html"
 
 [analytics]

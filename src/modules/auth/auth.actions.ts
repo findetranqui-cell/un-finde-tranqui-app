@@ -16,7 +16,12 @@
 import { createClient as createSupabaseJs } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL, supabaseConfigurado } from "@/db/supabase/config";
 import { createClient } from "@/db/supabase/server";
-import { codigoSchema, loginSchema } from "@/modules/auth/auth.schema";
+import {
+  codigoSchema,
+  loginSchema,
+  recuperarEmailSchema,
+  restablecerPasswordSchema,
+} from "@/modules/auth/auth.schema";
 import { esRolValido, rutaInicialParaRol } from "@/modules/auth/permisos";
 import { borrarPreLogin, guardarPreLogin, leerPreLogin } from "@/modules/auth/pre-login";
 
@@ -178,4 +183,87 @@ export async function reenviarCodigo(): Promise<PasoLogin> {
 /** "Usar otra cuenta": descarta el paso 1. */
 export async function cancelarVerificacion(): Promise<void> {
   await borrarPreLogin();
+}
+
+// ---------------------------------------------------------------------------
+// Recuperar contraseña (paso 1): enviar código al correo
+// ---------------------------------------------------------------------------
+export type ResultadoRecuperacion = { ok: true; email: string } | { ok: false; error: string };
+
+/**
+ * Siempre responde igual exista o no el correo, para no revelar qué cuentas existen.
+ * Usa el mismo código del login (plantilla "Magic Link" con {{ .Token }}): la plantilla
+ * "Reset password" del proyecto hosted no aplicaba los cambios y seguía mandando un enlace.
+ */
+export async function solicitarRecuperacion(entrada: unknown): Promise<ResultadoRecuperacion> {
+  const parsed = recuperarEmailSchema.safeParse(entrada);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Correo inválido" };
+  const { email } = parsed.data;
+
+  if (!supabaseConfigurado) {
+    await new Promise((r) => setTimeout(r, 300));
+    return { ok: true, email };
+  }
+
+  // Cliente temporal sin cookies: pedir el código no toca la sesión del navegador.
+  const temporal = createSupabaseJs(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  // shouldCreateUser: false → a correos no registrados no se les envía nada (y no se crea cuenta).
+  const { error } = await temporal.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+  if (error) {
+    const msg = (error.message ?? "").toLowerCase();
+    // Límite de envíos o falla del SMTP: se informa. Cualquier otro caso se trata como enviado.
+    if (error.code === "over_email_send_rate_limit" || msg.includes("rate limit") || /after \d+ seconds?/.test(msg) || msg.includes("smtp") || msg.includes("sending")) {
+      return { ok: false, error: mensajeErrorCodigo(error) };
+    }
+    console.error("[auth:solicitarRecuperacion]", JSON.stringify({ message: error.message, code: error.code }));
+  }
+  return { ok: true, email };
+}
+
+// ---------------------------------------------------------------------------
+// Recuperar contraseña (paso 2): código + contraseña nueva
+// ---------------------------------------------------------------------------
+export async function restablecerPassword(
+  entrada: unknown,
+): Promise<{ ok: true } | { ok: false; error: string; campo?: "codigo" | "password" }> {
+  const parsed = restablecerPasswordSchema.safeParse(entrada);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos inválidos" };
+  const { email, codigo, password } = parsed.data;
+
+  if (!supabaseConfigurado) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (codigo !== CODIGO_PRUEBA) return { ok: false, error: "El código es incorrecto (modo prueba: 123456).", campo: "codigo" };
+    return { ok: true };
+  }
+
+  // Cliente temporal sin cookies: verificar el código NO deja una sesión abierta en el navegador.
+  const temporal = createSupabaseJs(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+
+  const { data, error } = await temporal.auth.verifyOtp({ email, token: codigo, type: "email" });
+  if (error || !data.session) {
+    return { ok: false, error: error ? mensajeErrorCodigo(error) : "No se pudo verificar el código.", campo: "codigo" };
+  }
+
+  const { error: errUpdate } = await temporal.auth.updateUser({ password });
+  if (errUpdate) {
+    await temporal.auth.signOut({ scope: "local" });
+    const msg = (errUpdate.message ?? "").toLowerCase();
+    if (errUpdate.code === "same_password" || msg.includes("different from the old")) {
+      return { ok: false, error: "La contraseña nueva debe ser distinta a la anterior.", campo: "password" };
+    }
+    if (errUpdate.code === "weak_password" || msg.includes("password")) {
+      return { ok: false, error: "La contraseña no cumple los requisitos de seguridad.", campo: "password" };
+    }
+    console.error("[auth:restablecerPassword]", JSON.stringify({ message: errUpdate.message, code: errUpdate.code }));
+    return { ok: false, error: "No se pudo cambiar la contraseña. Intenta nuevamente." };
+  }
+
+  // Cierra TODAS las sesiones de la cuenta: quien tuviera la contraseña vieja queda fuera.
+  await temporal.auth.signOut({ scope: "global" });
+  await borrarPreLogin();
+  return { ok: true };
 }
