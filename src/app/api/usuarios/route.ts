@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { supabaseConfigurado } from "@/db/supabase/config";
 import { requerirPermiso } from "@/modules/auth/auth.guard";
 import { esRolValido } from "@/modules/auth/permisos";
+import { verificarCorreo } from "@/integrations/email";
 import { getUsuarios } from "@/modules/usuarios/usuarios.queries";
 import {
   crearUsuario,
@@ -65,6 +66,15 @@ export async function POST(request: NextRequest) {
 
   const auth = await requerirPermiso("usuarios:gestionar");
   if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  // Solo se registran correos que existen de verdad (dominio con MX y casilla válida).
+  const correo = await verificarCorreo(validado.data.email);
+  if (!correo.valido) {
+    return NextResponse.json(
+      { error: correo.motivo, detalles: [{ campo: "email", mensaje: correo.motivo }] },
+      { status: 400 },
+    );
+  }
 
   const res = await crearUsuario(validado.data, auth.data.usuario.id_usuario);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: res.status });

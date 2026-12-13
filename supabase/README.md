@@ -106,6 +106,35 @@ El seed inserta filas en tres tablas:
 Mismo flujo: crear en Auth y replicar el perfil en `public.usuario`. El campo
 `id_usuario` **debe** coincidir con `auth.users.id` (hay FK).
 
+## Login con código por correo
+
+El login tiene dos pasos (`src/modules/auth/auth.actions.ts`):
+
+1. Correo + contraseña. Se comprueban sin abrir sesión y, si son correctos, Supabase Auth envía un código de 6 dígitos al correo.
+2. El usuario escribe el código y recién ahí se crea la sesión.
+
+Las contraseñas las guarda Supabase Auth con bcrypt (`auth.users.encrypted_password`). No se guardan en `public.usuario`.
+
+Al crear un usuario desde `/usuarios`, el correo debe existir (dominio con MX y, si hay `ABSTRACT_EMAIL_KEY`, casilla válida).
+
+### Local
+
+`supabase/config.toml` ya trae la plantilla (`supabase/templates/codigo-verificacion.html`). Los correos no salen a internet: se ven en Mailpit, http://localhost:54324. Después de cambiar `config.toml`, reinicia con `supabase stop` y `supabase start`.
+
+### Nube (Supabase hosted)
+
+1. **Authentication > Emails > SMTP Settings**: activar SMTP propio con Brevo (el dominio `unfindetranqui.com` ya está autenticado ahí con DKIM y DMARC).
+   - Sender email: `dev@unfindetranqui.com` (remitente de pruebas; `no-reply@` queda reservado para la web de UFT)
+   - Sender name: `Un Finde Tranqui (Pruebas)`
+   - Host: `smtp-relay.brevo.com` · Puerto: `587`
+   - Usuario: el **Login** de Brevo (Settings > SMTP y API > SMTP). No es `smtp-relay.brevo.com`.
+   - Contraseña: una **clave SMTP** propia de este proyecto (no una API key), p. ej. `supabase-pruebas`.
+   - Si no llega un correo: Brevo > Transactional > Logs.
+2. **Authentication > Emails > Templates > Magic Link**: pegar el contenido de `supabase/templates/codigo-verificacion.html` (usa `{{ .Token }}`). Asunto: `Tu código de acceso - Un Finde Tranqui`.
+3. **Authentication > Providers > Email**: Email OTP Length = 6, Email OTP Expiration = 600 segundos.
+4. **Authentication > Rate Limits**: revisar el límite de correos por hora (con el SMTP por defecto de Supabase es muy bajo).
+5. En el servidor de la app: definir `LOGIN_COOKIE_SECRET` (ver `.env.example`).
+
 ## Roles y RLS
 
 Hoy solo existe el rol `administrador` en el enum `public.rol_usuario`. La

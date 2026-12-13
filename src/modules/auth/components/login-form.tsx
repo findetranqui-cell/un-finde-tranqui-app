@@ -1,74 +1,60 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { loginSchema, type LoginInput } from "@/modules/auth/auth.schema";
-import { esRolValido, rutaInicialParaRol } from "@/modules/auth/permisos";
+import { MailCheck } from "lucide-react";
+import {
+  codigoSchema,
+  LARGO_CODIGO,
+  LARGO_CODIGO_MAX,
+  loginSchema,
+  type CodigoInput,
+  type LoginFormInput,
+  type LoginInput,
+} from "@/modules/auth/auth.schema";
+import {
+  cancelarVerificacion,
+  iniciarSesion,
+  reenviarCodigo,
+  verificarCodigo,
+} from "@/modules/auth/auth.actions";
 import { Field, Input } from "@/shared/ui/field";
 import { Button } from "@/shared/ui/button";
 import { Alert } from "@/shared/ui/alert";
-import { supabaseConfigurado } from "@/db/supabase/config";
-import { createClient } from "@/db/supabase/client";
+
+/** Segundos de espera antes de poder pedir otro código (Supabase limita a 1 por minuto). */
+const ESPERA_REENVIO = 60;
 
 export function LoginForm() {
-  const router = useRouter();
+  const [emailVerificando, setEmailVerificando] = useState<string | null>(null);
+
+  if (emailVerificando) {
+    return <PasoCodigo email={emailVerificando} onVolver={() => setEmailVerificando(null)} />;
+  }
+  return <PasoCredenciales onCodigoEnviado={setEmailVerificando} />;
+}
+
+// ---------------------------------------------------------------------------
+// Paso 1: correo y contraseña
+// ---------------------------------------------------------------------------
+function PasoCredenciales({ onCodigoEnviado }: { onCodigoEnviado: (email: string) => void }) {
   const [errorServidor, setErrorServidor] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<LoginInput>({ resolver: zodResolver(loginSchema) });
+  } = useForm<LoginFormInput, unknown, LoginInput>({ resolver: zodResolver(loginSchema) });
 
   async function onSubmit(values: LoginInput) {
     setErrorServidor(null);
-    let destino = "/";
-
-    if (supabaseConfigurado) {
-      // UT-8: autenticación con Supabase Auth
-      const supabase = createClient();
-      const { data: authData, error } = await supabase.auth.signInWithPassword(values);
-      if (error) {
-        setErrorServidor(
-          error.message === "Invalid login credentials"
-            ? "Correo o contraseña incorrectos."
-            : error.message,
-        );
-        return;
-      }
-
-      if (authData.user) {
-        const { data: perfil, error: errPerfil } = await supabase
-          .from("usuario")
-          .select("rol")
-          .eq("id_usuario", authData.user.id)
-          .eq("estado", "activo")
-          .maybeSingle();
-
-        if (errPerfil || !perfil || !esRolValido(perfil.rol)) {
-          await supabase.auth.signOut();
-          setErrorServidor(
-            errPerfil
-              ? "No se pudo verificar tu perfil de acceso. Intenta nuevamente."
-              : "Tu cuenta está inactiva o no tiene un rol asignado.",
-          );
-          return;
-        }
-
-        destino = rutaInicialParaRol(perfil.rol);
-      }
-    } else {
-      // Modo datos de prueba (sin Supabase configurado)
-      await new Promise((r) => setTimeout(r, 400));
-      if (!values.email.endsWith("@unfindetranqui.pe")) {
-        setErrorServidor("Correo o contraseña incorrectos.");
-        return;
-      }
+    const res = await iniciarSesion(values);
+    if (!res.ok) {
+      setErrorServidor(res.error);
+      return;
     }
-
-    router.replace(destino);
-    router.refresh();
+    if (res.paso === "codigo") onCodigoEnviado(res.email);
   }
 
   return (
@@ -98,7 +84,7 @@ export function LoginForm() {
       </Field>
 
       <Button type="submit" className="w-full" disabled={isSubmitting}>
-        {isSubmitting ? "Ingresando…" : "Ingresar al sistema"}
+        {isSubmitting ? "Verificando…" : "Continuar"}
       </Button>
 
       <p className="text-center">
@@ -106,6 +92,111 @@ export function LoginForm() {
           ¿Olvidaste tu contraseña?
         </button>
       </p>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Paso 2: código enviado al correo
+// ---------------------------------------------------------------------------
+function PasoCodigo({ email, onVolver }: { email: string; onVolver: () => void }) {
+  const router = useRouter();
+  const [errorServidor, setErrorServidor] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [espera, setEspera] = useState(ESPERA_REENVIO);
+  const [reenviando, setReenviando] = useState(false);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<CodigoInput>({ resolver: zodResolver(codigoSchema) });
+
+  useEffect(() => {
+    if (espera <= 0) return;
+    const t = setTimeout(() => setEspera((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [espera]);
+
+  async function onSubmit(values: CodigoInput) {
+    setErrorServidor(null);
+    setAviso(null);
+    const res = await verificarCodigo(values);
+    if (!res.ok) {
+      setErrorServidor(res.error);
+      return;
+    }
+    if (res.paso === "listo") {
+      router.replace(res.destino);
+      router.refresh();
+    }
+  }
+
+  async function onReenviar() {
+    setErrorServidor(null);
+    setAviso(null);
+    setReenviando(true);
+    const res = await reenviarCodigo();
+    setReenviando(false);
+    if (!res.ok) {
+      setErrorServidor(res.error);
+      return;
+    }
+    setAviso("Te enviamos un código nuevo.");
+    setEspera(ESPERA_REENVIO);
+  }
+
+  async function onUsarOtraCuenta() {
+    await cancelarVerificacion();
+    onVolver();
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+      <div className="flex flex-col items-center gap-2 text-center">
+        <MailCheck className="size-6 text-brand" aria-hidden />
+        <div className="w-full text-sm text-navy">
+          <p>Enviamos un código a</p>
+          <p className="truncate font-semibold" title={email}>
+            {email}
+          </p>
+        </div>
+        <p className="text-xs text-muted">Vence en 10 minutos. Si no lo ves, revisa la carpeta de spam.</p>
+      </div>
+
+      {errorServidor && <Alert tone="danger">{errorServidor}</Alert>}
+      {aviso && <Alert tone="success">{aviso}</Alert>}
+
+      <Field label="Código de verificación" htmlFor="codigo" required error={errors.codigo?.message}>
+        <Input
+          id="codigo"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={LARGO_CODIGO_MAX}
+          placeholder={"0".repeat(LARGO_CODIGO)}
+          className="text-center font-mono text-lg tracking-[0.5em]"
+          autoFocus
+          aria-invalid={!!errors.codigo}
+          {...register("codigo")}
+        />
+      </Field>
+
+      <Button type="submit" className="w-full" disabled={isSubmitting}>
+        {isSubmitting ? "Verificando…" : "Ingresar al sistema"}
+      </Button>
+
+      <div className="flex items-center justify-between text-xs">
+        <button type="button" className="text-brand hover:underline" onClick={() => void onUsarOtraCuenta()}>
+          Usar otra cuenta
+        </button>
+        <button
+          type="button"
+          className="text-brand hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+          disabled={espera > 0 || reenviando}
+          onClick={() => void onReenviar()}
+        >
+          {reenviando ? "Enviando…" : espera > 0 ? `Reenviar código (${espera}s)` : "Reenviar código"}
+        </button>
+      </div>
     </form>
   );
 }
