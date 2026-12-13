@@ -135,6 +135,12 @@ Al crear un usuario desde `/usuarios`, el correo debe existir (dominio con MX y,
 4. **Authentication > Rate Limits**: revisar el límite de correos por hora (con el SMTP por defecto de Supabase es muy bajo).
 5. En el servidor de la app: definir `LOGIN_COOKIE_SECRET` (ver `.env.example`).
 
+### ¿Olvidaste tu contraseña?
+
+Página `/recuperar` (`src/modules/auth/components/recuperar-form.tsx`): el usuario escribe su correo, recibe un código y define una contraseña nueva. Al cambiarla se cierran todas sus sesiones. La respuesta es la misma exista o no la cuenta.
+
+Usa el mismo código del login (plantilla **Magic Link**), así que no necesita configurar otra plantilla. La plantilla "Reset password" no se usa.
+
 ## Roles y RLS
 
 Hoy solo existe el rol `administrador` en el enum `public.rol_usuario`. La

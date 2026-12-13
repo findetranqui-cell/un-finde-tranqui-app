@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -88,9 +89,9 @@ function PasoCredenciales({ onCodigoEnviado }: { onCodigoEnviado: (email: string
       </Button>
 
       <p className="text-center">
-        <button type="button" className="text-xs text-brand hover:underline">
+        <Link href="/recuperar" className="text-xs text-brand hover:underline">
           ¿Olvidaste tu contraseña?
-        </button>
+        </Link>
       </p>
     </form>
   );
